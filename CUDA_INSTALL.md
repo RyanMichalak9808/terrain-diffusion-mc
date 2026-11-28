@@ -10,9 +10,11 @@ Go to the [CUDA Toolkit Archive](https://developer.nvidia.com/cuda-toolkit-archi
 
 > ⚠️ Do not install version 13 — it isn't supported yet.
 
-#### Step 2: Install cuDNN 9
+#### Step 2: Install cuDNN 8.9.7
 
-Go to the [cuDNN download page](https://developer.nvidia.com/cudnn) and download any **9.x** version.
+This build uses ONNX Runtime 1.18.0 (for compatibility with Pascal GPUs such as the GTX 10-series), which requires **cuDNN 8**, not cuDNN 9.
+
+Go to the [cuDNN archive](https://developer.nvidia.com/rdp/cudnn-archive) and download **cuDNN v8.9.7 for CUDA 12.x** (Windows zip). Extract it somewhere permanent, e.g. `C:\Program Files\NVIDIA\CUDNN\v8.9.7`.
 
 #### Step 3: Add CUDA to PATH
 
@@ -28,11 +30,11 @@ Then add this path to your system PATH. ([How do I edit PATH on Windows?](https:
 
 #### Step 4: Add cuDNN to PATH
 
-Find the cuDNN folder containing `cudnn64_9.dll`. It should look something like this:
+Find the `bin` folder of the extracted cuDNN 8.9.7 zip, containing `cudnn64_8.dll`. It should look something like this:
 
-`C:\Program Files\NVIDIA\CUDNN\v9.x\bin\12.x\x64`
+`C:\Program Files\NVIDIA\CUDNN\v8.9.7\bin`
 
-`9.x` and `12.x` should be your cuDNN and CUDA version respectively. Confirm the folder contains `cudnn64_9.dll`, then add it to PATH the same way.
+Confirm the folder contains `cudnn64_8.dll`, then add it to PATH the same way. If you previously added a cuDNN 9 folder to PATH, you can leave or remove it; this build only loads `cudnn64_8.dll`.
 
 #### Step 5: Restart your PC
 
