@@ -8,11 +8,10 @@ Download [`terrain-diffusion-mc-2.2.0-windows+1.21.11.jar`](https://github.com/R
 
 ## `-cuda` jar (NVIDIA, GTX 1070 / 10-series compatible, Windows only)
 
-This jar is too big for GitHub (100 MB file limit), so it is split into two parts.
+Download it from the GitHub Release:
+**[terrain-diffusion-mc-2.2.0-cuda+1.21.11.jar](https://github.com/RyanMichalak9808/terrain-diffusion-mc/releases/download/v1.0/terrain-diffusion-mc-2.2.0-cuda%2B1.21.11.jar)** ([release page](https://github.com/RyanMichalak9808/terrain-diffusion-mc/releases/tag/v1.0)), then put it in your `mods` folder.
 
-1. Download [`get-cuda-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/get-cuda-jar.bat) (right-click the link → *Save link as…*).
-2. Double-click it. It downloads both parts, joins them, and checks the result.
-3. Put `terrain-diffusion-mc-2.2.0-cuda+1.21.11.jar` in your `mods` folder.
+Alternative: the jar is also stored in this folder split into two parts (GitHub's 100 MB file limit). Download [`get-cuda-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/get-cuda-jar.bat) and double-click it to download, join and verify them.
 
 Requires **CUDA 12.x** and **cuDNN 8.9.7** on PATH. See [`CUDA_INSTALL.md`](../CUDA_INSTALL.md).
 
