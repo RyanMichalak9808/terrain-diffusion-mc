@@ -4,6 +4,17 @@
 
 This is a Minecraft Fabric mod integrating [Terrain Diffusion](https://github.com/xandergos/terrain-diffusion).
 
+## Downloads for this fork (GTX 1070 / GTX 10-series compatible)
+
+This fork's CUDA build uses ONNX Runtime 1.18.0 (CUDA 12 + cuDNN 8), so it works on older NVIDIA cards such as the GTX 1070. Both jars are for Minecraft 1.21.11, mod version 2.2.0.
+
+| Build | Download | Setup |
+|-------|----------|-------|
+| **Windows** (DirectML, any modern GPU) | [terrain-diffusion-mc-2.2.0-windows+1.21.11.jar](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/terrain-diffusion-mc-2.2.0-windows%2B1.21.11.jar) | None |
+| **CUDA** (NVIDIA, Windows only) | [terrain-diffusion-mc-2.2.0-cuda+1.21.11.jar](https://github.com/RyanMichalak9808/terrain-diffusion-mc/releases/download/v1.0/terrain-diffusion-mc-2.2.0-cuda%2B1.21.11.jar) ([release page](https://github.com/RyanMichalak9808/terrain-diffusion-mc/releases/tag/v1.0)) | CUDA 12.x + **cuDNN 8.9.7**, see [CUDA_INSTALL.md](CUDA_INSTALL.md) |
+
+Put the jar in your Minecraft `mods/` folder. More details in [`releases/`](releases/).
+
 ## Which version should I use?
 
 Three builds are available on the [Releases](https://github.com/xandergos/terrain-diffusion-mc/releases) page:
