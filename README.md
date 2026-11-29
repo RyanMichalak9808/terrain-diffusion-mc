@@ -15,6 +15,24 @@ This fork's CUDA build uses ONNX Runtime 1.18.0 (CUDA 12 + cuDNN 8), so it works
 
 Put the jar in your Minecraft `mods/` folder. More details in [`releases/`](releases/).
 
+### ✅ Tested: GTX 1070 + CUDA build
+
+The `-cuda` jar has been tested and works on a **GTX 1070** (Windows, NVIDIA driver 581.42). Chunky pre-generation at radius 500 took about 30–60 seconds. Setup that worked:
+
+1. **CUDA 12.9**: in the installer choose *Custom*, select only **CUDA → Runtime** (with everything under it), and uncheck everything else, including the driver components.
+2. **cuDNN 8.9.7 for CUDA 12.x** (Windows zip from the [cuDNN archive](https://developer.nvidia.com/rdp/cudnn-archive)). Copy the DLLs from its `bin` folder into `C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.9\bin`. cuDNN 9 alone does **not** work with this build.
+3. Make sure `C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.9\bin` is on your PATH, then restart your PC.
+
+To check that everything is found, run this in PowerShell. All lines should print `OK`:
+
+```powershell
+foreach ($d in 'cudart64_12.dll','cublas64_12.dll','cublasLt64_12.dll','cufft64_11.dll','cudnn64_8.dll','cudnn_ops_infer64_8.dll','cudnn_cnn_infer64_8.dll') { $p = (Get-Command $d -ErrorAction SilentlyContinue).Source; if ($p) { "OK       $d  ->  $p" } else { "MISSING  $d" } }
+```
+
+If the log shows `LoadLibrary failed with error 126`, one of those files is missing from PATH. If the error names `zlibwapi.dll`, copy `dll_x64\zlibwapi.dll` from [zlib123dllx64.zip](http://www.winimage.com/zLibDll/zlib123dllx64.zip) into the same `bin` folder.
+
+Tip: with 8 GB of VRAM, setting `inference.offload_models=false` in `config/terrain-diffusion-mc.properties` keeps all models on the GPU for faster generation.
+
 ## Which version should I use?
 
 Three builds are available on the [Releases](https://github.com/xandergos/terrain-diffusion-mc/releases) page:
