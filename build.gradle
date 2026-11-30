@@ -1,5 +1,5 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.17.14'
+    id 'net.fabricmc.fabric-loom' version '1.19.6'
     id 'maven-publish'
 }
 
@@ -7,16 +7,10 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.security.MessageDigest
 
-// Minecraft target selection (26.1 / 26.2 / 26.3), chosen via -PmcTarget=26x.
-def mcTarget = (project.findProperty('mcTarget') ?: '261').toString()
-if (!(mcTarget in ['261', '262', '263'])) {
-    throw new GradleException("Unknown -PmcTarget=${mcTarget}; expected one of 261, 262, 263")
-}
-def minecraftVersion = project.property("mc${mcTarget}_minecraft").toString()
-def fabricVersion = project.property("mc${mcTarget}_fabric").toString()
-ext.minecraft_version = minecraftVersion
-ext.fabric_version = fabricVersion
-println "Minecraft target: ${mcTarget} -> minecraft ${minecraftVersion}, fabric-api ${fabricVersion}"
+// Turbocharged Terrain Diffusion targets Minecraft 26.3 on Java 25 only.
+def minecraftVersion = project.minecraft_version.toString()
+def fabricVersion = project.fabric_version.toString()
+println "Minecraft ${minecraftVersion}, fabric-api ${fabricVersion}"
 
 def useCuda = project.hasProperty('useCuda') && project.property('useCuda').toString().toLowerCase() == 'true'
 def useDml = project.hasProperty('useDml') && project.property('useDml').toString().toLowerCase() == 'true'
@@ -28,6 +22,7 @@ if ([useCuda, useDml, useCpu].count { it } > 1) {
 }
 if (!useDml && !useCpu && !useCuda) useDml = true
 
+ext.ttdUseCuda = useCuda
 println "Build variant: ${useCuda ? 'CUDA' : useDml ? 'DirectML (Windows)' : 'CPU'}"
 def modelRepositorySlug = 'xandergos/terrain-diffusion-30m-onnx'
 def modelRepositoryRevision = 'ad2df557eca5645f588766101cf3bc3682455c3e'
@@ -41,10 +36,6 @@ group = project.maven_group
 base {
     archivesName = project.archives_base_name
 }
-
-// The DensityFunction value-range API diverges across 26.1,26.2 and 26.3)
-def densityFunctionVariantDir = (mcTarget == '263') ? 'src/mc_263/java' : 'src/mc_legacy/java'
-sourceSets.main.java.srcDir densityFunctionVariantDir
 
 loom {
     splitEnvironmentSourceSets()
@@ -249,17 +240,6 @@ tasks.register('buildAll') {
     dependsOn 'buildCuda', 'buildDml', 'buildCpu'
 }
 
-['261', '262', '263'].each { target ->
-    tasks.register("buildMc${target}", Exec) {
-        workingDir rootProject.projectDir
-        commandLine gradlewExecutable, 'build', "-PmcTarget=${target}"
-    }
-}
-
-tasks.register('buildAllMc') {
-    dependsOn 'buildMc261', 'buildMc262', 'buildMc263'
-}
-
 String sha256Hex(byte[] fileBytes) {
     MessageDigest messageDigest = MessageDigest.getInstance('SHA-256')
     byte[] digestBytes = messageDigest.digest(fileBytes)
@@ -269,3 +249,5 @@ String sha256Hex(byte[] fileBytes) {
     }
     return hexBuilder.toString()
 }
+
+apply from: 'gradle/gpu-guardrail.gradle'

@@ -1,0 +1,91 @@
+// GPU guardrail for the cuDNN 8.9.7 setup.
+//
+// The CUDA build is pinned to ONNX Runtime 1.18.0, the last Java release linked against cuDNN 8,
+// because cuDNN 9 does not run on Pascal cards such as the GTX 1070 Ti. This script fails the
+// build if anything in that setup drifts:
+//   1. every file listed in gradle/gpu-guardrail.sha256 (libs/, the ONNX/CUDA loader, the CUDA guide)
+//      must match its recorded SHA-256, and no new file may appear in libs/;
+//   2. the declared ONNX Runtime dependencies must be exactly the pinned coordinates;
+//   3. in a CUDA build, the resolved runtime classpath must carry onnxruntime_gpu 1.18.0 and nothing newer.
+// The reference copy of the working setup is branch `cudnn-8.9-backup`.
+
+import java.security.MessageDigest
+
+def pinnedOnnxDependencies = [
+        'com.microsoft.onnxruntime:onnxruntime_gpu:1.18.0',
+        'com.microsoft.onnxruntime:onnxruntime:1.20.0',
+        'com.microsoft.onnxruntime:onnxruntime-dml:1.0',
+] as Set
+
+def guardrailLockFile = rootProject.file('gradle/gpu-guardrail.sha256')
+
+def guardrailSha256 = { File f ->
+    MessageDigest md = MessageDigest.getInstance('SHA-256')
+    f.withInputStream { stream ->
+        byte[] buffer = new byte[1 << 16]
+        int read
+        while ((read = stream.read(buffer)) > 0) md.update(buffer, 0, read)
+    }
+    md.digest().collect { String.format('%02x', it) }.join()
+}
+
+tasks.register('verifyGpuGuardrail') {
+    group = 'verification'
+    description = 'Fails if the cuDNN 8.9.7 / ONNX Runtime 1.18.0 files or dependencies changed.'
+    inputs.file(guardrailLockFile)
+    inputs.dir(rootProject.file('libs'))
+    inputs.files(rootProject.file('build.gradle'))
+
+    doLast {
+        List<String> problems = []
+        Set<String> lockedPaths = [] as Set
+        guardrailLockFile.eachLine { line ->
+            line = line.trim()
+            if (line.isEmpty() || line.startsWith('#')) return
+            def parts = line.split(/\s+/, 2)
+            String expected = parts[0]
+            String path = parts[1]
+            lockedPaths << path
+            File f = rootProject.file(path)
+            if (!f.isFile()) {
+                problems << "missing guarded file: ${path}"
+            } else {
+                String actual = guardrailSha256(f)
+                if (actual != expected) problems << "guarded file changed: ${path} (expected ${expected}, got ${actual})"
+            }
+        }
+        rootProject.file('libs').eachFile { f ->
+            String rel = "libs/${f.name}"
+            if (!lockedPaths.contains(rel)) problems << "unexpected file in libs/: ${rel}"
+        }
+
+        Set<String> declared = [] as Set
+        project.configurations.each { conf ->
+            conf.dependencies.each { dep ->
+                if (dep.group == 'com.microsoft.onnxruntime') declared << "${dep.group}:${dep.name}:${dep.version}".toString()
+            }
+        }
+        declared.each { coord ->
+            if (!pinnedOnnxDependencies.contains(coord)) problems << "ONNX Runtime dependency is not the pinned version: ${coord}"
+        }
+
+        if (project.ext.has('ttdUseCuda') && project.ext.ttdUseCuda) {
+            def resolved = project.configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts
+                    .collect { it.moduleVersion.id }
+                    .findAll { it.group == 'com.microsoft.onnxruntime' }
+            def gpu = resolved.findAll { it.name == 'onnxruntime_gpu' }
+            if (gpu.isEmpty()) problems << 'CUDA build does not resolve onnxruntime_gpu'
+            gpu.each { if (it.version != '1.18.0') problems << "CUDA build resolves onnxruntime_gpu ${it.version}, expected 1.18.0 (cuDNN 8)" }
+            resolved.findAll { it.name != 'onnxruntime_gpu' }.each { problems << "CUDA build also resolves ${it}; only onnxruntime_gpu 1.18.0 is allowed" }
+        }
+
+        if (!problems.isEmpty()) {
+            throw new GradleException("GPU guardrail failed (cuDNN 8.9.7 setup must stay unchanged):\n  - " + problems.join('\n  - ') +
+                    "\nRestore these from branch cudnn-8.9-backup.")
+        }
+        logger.lifecycle("GPU guardrail OK: ${lockedPaths.size()} guarded files unchanged, ONNX Runtime pins intact.")
+    }
+}
+
+tasks.named('compileJava') { dependsOn 'verifyGpuGuardrail' }
+tasks.named('check') { dependsOn 'verifyGpuGuardrail' }
