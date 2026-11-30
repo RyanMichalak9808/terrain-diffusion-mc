@@ -11,7 +11,7 @@
   },
   "noise": {
     "min_y": -64,
-    "height": 2032
+    "height": 2096
   },
   "noise_router": {
     "temperature": 0,
@@ -24,7 +24,19 @@
       "type": "terrain-diffusion-mc:surface_level"
     },
     "final_density": {
-      "type": "terrain-diffusion-mc:terrain_diffusion"
+      "type": "minecraft:add",
+      "left": {
+        "type": "minecraft:add",
+        "left": {
+          "type": "terrain-diffusion-mc:terrain_diffusion"
+        },
+        "right": {
+          "type": "minecraft:mul",
+          "left": 2.5,
+          "right": {"type": "minecraft:beardifier"}
+        }
+      },
+      "right": "terrain-diffusion-mc:cave_density"
     }
   },
   "spawn_target": [],
@@ -375,5 +387,35 @@
         }
       }
     ]
+  },
+  "aquifers": {
+    "barrier": {
+      "type": "minecraft:noise",
+      "noise": "minecraft:aquifer_barrier",
+      "xz_scale": 1.0,
+      "y_scale": 0.5
+    },
+    "exclusion": -0.225,
+    "fluid_level_floodedness": {
+      "type": "minecraft:noise",
+      "noise": "minecraft:aquifer_fluid_level_floodedness",
+      "xz_scale": 1.0,
+      "y_scale": 0.67
+    },
+    "fluid_level_spread": {
+      "type": "minecraft:noise",
+      "noise": "minecraft:aquifer_fluid_level_spread",
+      "xz_scale": 1.0,
+      "y_scale": 0.7142857142857143
+    },
+    "lava": {
+      "type": "minecraft:noise",
+      "noise": "minecraft:aquifer_lava",
+      "xz_scale": 1.0,
+      "y_scale": 1.0
+    },
+    "surface_level": {
+      "type": "terrain-diffusion-mc:surface_level"
+    }
   }
 }

@@ -75,6 +75,43 @@ public final class TerrainDiffusionConfig {
         return configuredTileSize;
     }
 
+    // ---------------------------------------------------------------------
+    // Caves (ported from derekvawdrey/terrain-diffusion-plus, MIT)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Whether vanilla's noise caves (cheese, spaghetti, noodle and entrances) are cut by the
+     * {@code terrain-diffusion-mc:cave_density} density function.
+     */
+    public static boolean noiseCavesEnabled() {
+        return readBoolean("caves.noise_caves", true);
+    }
+
+    /**
+     * Whether carver altitudes are moved from the vanilla-height world they were authored for into
+     * the scaled world, so caves reach the terrain instead of stopping in a band near the floor.
+     * Never has any effect at world scale 1.
+     */
+    public static boolean liftCarversToTerrain() {
+        return readBoolean("caves.lift_carvers", true);
+    }
+
+    /**
+     * Whether a carver whose altitude range was stretched also gets its per-chunk spawn chance raised
+     * by the same factor, keeping caves as frequent per vertical slab as the author intended.
+     */
+    public static boolean caveDensityCompensation() {
+        return readBoolean("caves.density_compensation", true);
+    }
+
+    /**
+     * Whether every carver band whose authored top is above sea level runs to the top of the world,
+     * so caves reach the summits of tall mountains.
+     */
+    public static boolean carversReachSummits() {
+        return readBoolean("caves.reach_summits", true);
+    }
+
     private static void loadDefaults() {
         boolean loadedFromResource = false;
         try (InputStream in = TerrainDiffusionConfig.class.getResourceAsStream(RESOURCE_PATH)) {

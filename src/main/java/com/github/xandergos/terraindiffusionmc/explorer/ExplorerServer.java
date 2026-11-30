@@ -62,15 +62,15 @@ public final class ExplorerServer {
         int port = TerrainDiffusionConfig.explorerPort();
         InetSocketAddress addr = new InetSocketAddress("127.0.0.1", port);
         HttpServer server = HttpServer.create(addr, 0);
-        server.createContext("/", ExplorerServer::handleRoot);
-        server.createContext("/api/status", ExplorerServer::handleStatus);
-        server.createContext("/api/seed", ExplorerServer::handleSeed);
-        server.createContext("/api/new_seed", ExplorerServer::handleNewSeed);
-        server.createContext("/api/coarse.png", ExplorerServer::handleCoarsePng);
-        server.createContext("/api/coarse_data.json", ExplorerServer::handleCoarseData);
-        server.createContext("/api/coarse_stats", ExplorerServer::handleCoarseStats);
-        server.createContext("/api/detail.png", ExplorerServer::handleDetailPng);
-        server.createContext("/api/detail_raw", ExplorerServer::handleDetailRaw);
+        guard(server.createContext("/", ExplorerServer::handleRoot), port);
+        guard(server.createContext("/api/status", ExplorerServer::handleStatus), port);
+        guard(server.createContext("/api/seed", ExplorerServer::handleSeed), port);
+        guard(server.createContext("/api/new_seed", ExplorerServer::handleNewSeed), port);
+        guard(server.createContext("/api/coarse.png", ExplorerServer::handleCoarsePng), port);
+        guard(server.createContext("/api/coarse_data.json", ExplorerServer::handleCoarseData), port);
+        guard(server.createContext("/api/coarse_stats", ExplorerServer::handleCoarseStats), port);
+        guard(server.createContext("/api/detail.png", ExplorerServer::handleDetailPng), port);
+        guard(server.createContext("/api/detail_raw", ExplorerServer::handleDetailRaw), port);
         // Single-thread executor matches Python's threaded=False
         server.setExecutor(Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "terrain-explorer-http");
@@ -82,6 +82,62 @@ public final class ExplorerServer {
         SERVER_PORT = port;
         LOG.info("Terrain explorer started at http://127.0.0.1:{}", port);
         return port;
+    }
+
+    // =========================================================================
+    // Request guard: the explorer is bound to 127.0.0.1, but any web page the player has open can
+    // still send requests to it. Reject requests whose Host is not this machine (DNS rebinding) and
+    // state-changing requests (POST, which can change the world seed) that do not come from the
+    // explorer page itself.
+    // =========================================================================
+
+    private static void guard(com.sun.net.httpserver.HttpContext context, int port) {
+        context.getFilters().add(new com.sun.net.httpserver.Filter() {
+            @Override
+            public void doFilter(HttpExchange ex, Chain chain) throws IOException {
+                String rejection = rejectionReason(
+                        ex.getRequestMethod(),
+                        ex.getRequestHeaders().getFirst("Host"),
+                        ex.getRequestHeaders().getFirst("Origin"),
+                        port);
+                if (rejection != null) {
+                    LOG.warn("Terrain explorer rejected {} {}: {}", ex.getRequestMethod(), ex.getRequestURI().getPath(), rejection);
+                    sendError(ex, 403, rejection);
+                    return;
+                }
+                chain.doFilter(ex);
+            }
+
+            @Override
+            public String description() {
+                return "Local-origin guard";
+            }
+        });
+    }
+
+    /** Returns why a request must be refused, or null when it may proceed. Package-private for tests. */
+    static String rejectionReason(String method, String host, String origin, int port) {
+        if (host == null || !isLocalAuthority(host, port)) {
+            return "Host must be localhost:" + port;
+        }
+        boolean safeMethod = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
+        if (safeMethod) {
+            // A cross-site GET can only read through CORS, which this server never grants.
+            return null;
+        }
+        if (origin == null) {
+            return "Origin header required";
+        }
+        String prefix = "http://";
+        if (!origin.startsWith(prefix) || !isLocalAuthority(origin.substring(prefix.length()), port)) {
+            return "cross-origin request refused";
+        }
+        return null;
+    }
+
+    private static boolean isLocalAuthority(String authority, int port) {
+        String a = authority.trim().toLowerCase(java.util.Locale.ROOT);
+        return a.equals("localhost:" + port) || a.equals("127.0.0.1:" + port) || a.equals("[::1]:" + port);
     }
 
     public static synchronized void stop() {

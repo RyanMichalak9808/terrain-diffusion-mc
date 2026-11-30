@@ -118,6 +118,147 @@ public final class LocalTerrainProvider {
     public static void clearCache() {
         CACHE.clear();
         PENDING.clear();
+        synchronized (APPROXIMATE_CACHE) {
+            APPROXIMATE_CACHE.clear();
+        }
+    }
+
+    // =========================================================================
+    // Far lookups: structure and biome searches over terrain nobody has generated.
+    // Ported from Terrain Diffusion Plus by Derek Vawdrey
+    // (https://github.com/derekvawdrey/terrain-diffusion-plus, MIT).
+    // =========================================================================
+
+    /**
+     * Depth of far-lookup scopes open on the current thread, plus when the outermost opened.
+     * A structure search ({@code /locate}, a cartographer's explorer map, an eye of ender, the
+     * stronghold ring placement) probes hundreds of chunks that may be thousands of blocks from
+     * anything loaded. Answering each with a real tile build is seconds of GPU work per tile on
+     * the server thread, which is the freeze players see. Inside a scope those probes are answered
+     * from the coarse map instead (see {@link #approximateHeightmap}).
+     */
+    private static final ThreadLocal<int[]> FAR_LOOKUP_DEPTH = ThreadLocal.withInitial(() -> new int[1]);
+    private static final ThreadLocal<long[]> FAR_LOOKUP_OPENED = ThreadLocal.withInitial(() -> new long[1]);
+    /** A scope left open by an exception in the search stops answering approximately after this. */
+    private static final long FAR_LOOKUP_STALE_NANOS = java.util.concurrent.TimeUnit.SECONDS.toNanos(120);
+
+    /**
+     * Opens a far-lookup scope on the current thread: until the matching {@link #endFarLookup},
+     * terrain that is not already in memory is approximated from the coarse map rather than
+     * generated. Only searches may open one; chunk generation must never run inside it.
+     */
+    public static void beginFarLookup() {
+        int[] depth = FAR_LOOKUP_DEPTH.get();
+        if (depth[0] <= 0) {
+            depth[0] = 0;
+            FAR_LOOKUP_OPENED.get()[0] = System.nanoTime();
+        }
+        depth[0]++;
+    }
+
+    /** Closes the scope opened by {@link #beginFarLookup}. */
+    public static void endFarLookup() {
+        int[] depth = FAR_LOOKUP_DEPTH.get();
+        depth[0] = Math.max(0, depth[0] - 1);
+    }
+
+    /** Whether the current thread is inside a live far-lookup scope. */
+    public static boolean inFarLookup() {
+        int[] depth = FAR_LOOKUP_DEPTH.get();
+        if (depth[0] <= 0) return false;
+        if (System.nanoTime() - FAR_LOOKUP_OPENED.get()[0] > FAR_LOOKUP_STALE_NANOS) {
+            depth[0] = 0;
+            return false;
+        }
+        return true;
+    }
+
+    /** Native pixels per coarse map cell (same conversion WorldPipeline#computeClimate uses). */
+    private static final int COARSE_CELL_NATIVE_PX = 32 * WorldPipelineModelConfig.latentCompression();
+    /** Approximate regions kept for the duration of a search; ~260 KB each at the default 256 tile. */
+    private static final int APPROXIMATE_CACHE_ENTRIES = 96;
+    private record ApproximateKey(int i1, int j1, int i2, int j2, int scale, long seed) {}
+    private static final Map<ApproximateKey, HeightmapData> APPROXIMATE_CACHE = new LinkedHashMap<>(64, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<ApproximateKey, HeightmapData> eldest) {
+            return size() > APPROXIMATE_CACHE_ENTRIES;
+        }
+    };
+
+    /**
+     * The region's surface and biomes as the coarse map sees them: elevation interpolated between
+     * coarse cells, one biome per cell from the climate the coarse map holds. No rivers, no carving,
+     * no sub-cell relief. Good enough to decide whether a structure could sit at a chunk, and cheap:
+     * a coarse window is usually already computed. Null only when the pipeline is unavailable.
+     */
+    private HeightmapData approximateHeightmap(int i1, int j1, int i2, int j2) {
+        int scale = Math.max(1, WorldScaleManager.getCurrentScale());
+        ApproximateKey key = new ApproximateKey(i1, j1, i2, j2, scale, instanceSeed);
+        synchronized (APPROXIMATE_CACHE) {
+            HeightmapData cached = APPROXIMATE_CACHE.get(key);
+            if (cached != null) return cached;
+        }
+        int cellBlocks = COARSE_CELL_NATIVE_PX * scale;
+        // One cell of margin on every side so the interpolation never reads past the slice.
+        int ci0 = Math.floorDiv(i1, cellBlocks) - 1;
+        int cj0 = Math.floorDiv(j1, cellBlocks) - 1;
+        int ci1 = Math.floorDiv(i2 - 1, cellBlocks) + 2;
+        int cj1 = Math.floorDiv(j2 - 1, cellBlocks) + 2;
+        int cH = ci1 - ci0, cW = cj1 - cj0, plane = cH * cW;
+        FloatTensor slice;
+        try {
+            slice = submitToInferenceThread(() -> pipeline.getCoarseSlice(ci0, cj0, ci1, cj1));
+        } catch (Exception e) {
+            LOG.warn("Far lookup could not read the coarse map at ({}, {}): {}", j1, i1, e.toString());
+            return null;
+        }
+        float pixelSizeM = NATIVE_RESOLUTION * COARSE_CELL_NATIVE_PX;
+        float[] elevationM = new float[plane];
+        short[] cellBiome = new short[plane];
+        for (int idx = 0; idx < plane; idx++) {
+            float w = slice.data[6 * plane + idx];
+            float inv = w > 1e-6f ? 1f / w : 0f;
+            float elevRaw = slice.data[idx] * inv;
+            // Channel 0 is signed-sqrt elevation, the same encoding the explorer decodes.
+            float elev = Math.signum(elevRaw) * elevRaw * elevRaw;
+            elevationM[idx] = elev;
+            float[] climate = {
+                    slice.data[2 * plane + idx] * inv,
+                    slice.data[3 * plane + idx] * inv,
+                    slice.data[4 * plane + idx] * inv,
+                    slice.data[5 * plane + idx] * inv,
+            };
+            float[] padded = new float[9];
+            java.util.Arrays.fill(padded, elev);
+            int ci = ci0 + idx / cW, cj = cj0 + idx % cW;
+            cellBiome[idx] = BiomeClassifier.classify(new float[]{elev}, climate,
+                    ci * cellBlocks + cellBlocks / 2, cj * cellBlocks + cellBlocks / 2,
+                    padded, 1, 1, pixelSizeM)[0];
+        }
+        int H = i2 - i1, W = j2 - j1;
+        short[][] heightmap = new short[H][W];
+        short[][] biomes = new short[H][W];
+        for (int r = 0; r < H; r++) {
+            float gz = (i1 + r + 0.5f) / cellBlocks - 0.5f - ci0;
+            int rz = (int) Math.floor(gz);
+            float tz = gz - rz;
+            int cellRow = Math.floorDiv(i1 + r, cellBlocks) - ci0;
+            for (int c = 0; c < W; c++) {
+                float gx = (j1 + c + 0.5f) / cellBlocks - 0.5f - cj0;
+                int rx = (int) Math.floor(gx);
+                float tx = gx - rx;
+                float e00 = elevationM[rz * cW + rx], e01 = elevationM[rz * cW + rx + 1];
+                float e10 = elevationM[(rz + 1) * cW + rx], e11 = elevationM[(rz + 1) * cW + rx + 1];
+                float e = (e00 * (1 - tx) + e01 * tx) * (1 - tz) + (e10 * (1 - tx) + e11 * tx) * tz;
+                heightmap[r][c] = (short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, Math.round(e)));
+                biomes[r][c] = cellBiome[cellRow * cW + Math.floorDiv(j1 + c, cellBlocks) - cj0];
+            }
+        }
+        HeightmapData data = new HeightmapData(heightmap, biomes, W, H);
+        synchronized (APPROXIMATE_CACHE) {
+            APPROXIMATE_CACHE.put(key, data);
+        }
+        return data;
     }
 
     // =========================================================================
@@ -186,6 +327,14 @@ public final class LocalTerrainProvider {
         if (cached != null) {
             cached.lastAccessed.set(CACHE_CLOCK.incrementAndGet());
             return cached.data;
+        }
+
+        // A structure or biome search over terrain nobody has generated gets the coarse map's
+        // answer instead of a full tile build per probed chunk; see beginFarLookup. Never stored
+        // in the real region cache.
+        if (inFarLookup()) {
+            HeightmapData approximate = approximateHeightmap(i1, j1, i2, j2);
+            if (approximate != null) return approximate;
         }
 
         return this.genHeightmap(key, i1, j1, i2, j2);

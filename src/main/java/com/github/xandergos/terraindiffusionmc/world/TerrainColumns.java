@@ -14,10 +14,12 @@ public final class TerrainColumns {
     /** Lowest surface Y the pipeline can produce at any world scale (deepest ocean floor). */
     public static final int MIN_SURFACE_Y = HeightConverter.convertToMinecraftHeight(Short.MIN_VALUE, WorldScaleManager.MAX_SCALE);
     /**
-     * Highest surface Y the pipeline can produce at any world scale. At scale 6 this is about y=2063,
-     * which is why the old fixed density range of 1024 was wrong.
+     * Highest surface Y the pipeline can produce at any world scale. At scale 6 the pipeline's
+     * 10 km cap maps to about y=2063, past the old fixed 1024 and past the highest Y a dimension
+     * may have (2031), so surfaces are clamped a little below that.
      */
-    public static final int MAX_SURFACE_Y = HeightConverter.getMaxGeneratedYForScale(WorldScaleManager.MAX_SCALE);
+    public static final int MAX_SURFACE_Y = Math.min(
+            HeightConverter.getMaxGeneratedYForScale(WorldScaleManager.MAX_SCALE), DimensionType.MAX_Y - 8);
 
     private TerrainColumns() {
     }
@@ -27,16 +29,6 @@ public final class TerrainColumns {
 
     public static int surfaceY(int blockX, int blockZ) {
         return new Cursor().surfaceY(blockX, blockZ);
-    }
-
-    /** Lower bound of {@code surfaceY - y} anywhere a dimension can exist. */
-    public static float minRelativeDensity() {
-        return Math.min(MIN_SURFACE_Y, FALLBACK_SURFACE_Y) - (float) DimensionType.MAX_Y;
-    }
-
-    /** Upper bound of {@code surfaceY - y} anywhere a dimension can exist. */
-    public static float maxRelativeDensity() {
-        return Math.max(MAX_SURFACE_Y, FALLBACK_SURFACE_Y) - (float) DimensionType.MIN_Y;
     }
 
     /** Reusable per-call tile cursor. Not thread safe; create one per sampling pass. */
@@ -60,7 +52,8 @@ public final class TerrainColumns {
             }
             int localX = Math.max(0, Math.min(data.width - 1, x - blockStartX));
             int localZ = Math.max(0, Math.min(data.height - 1, z - blockStartZ));
-            return HeightConverter.convertToMinecraftHeight(data.heightmap[localZ][localX]);
+            int y = HeightConverter.convertToMinecraftHeight(data.heightmap[localZ][localX]);
+            return Math.min(y, MAX_SURFACE_Y);
         }
     }
 }
