@@ -11,7 +11,10 @@ import com.github.xandergos.terraindiffusionmc.world.NoiseCavesFlagDensityFuncti
 import com.github.xandergos.terraindiffusionmc.world.ScaledCarvers;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
 import com.mojang.brigadier.context.CommandContext;
+import com.github.xandergos.terraindiffusionmc.platform.PlatformMods;
+import com.github.xandergos.terraindiffusionmc.platform.PlatformPaths;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
@@ -36,6 +39,11 @@ public class TerrainDiffusionMc implements ModInitializer {
     @Override
     public void onInitialize() {
         LOG.info("Initializing terrain-diffusion-mc");
+        // The biome catalog drops entries whose mod is absent and reads overrides from the config dir.
+        PlatformMods.configure(() -> FabricLoader.getInstance().getAllMods().stream()
+                .map(mod -> mod.getMetadata().getId())
+                .toList());
+        PlatformPaths.configure(FabricLoader.getInstance().getConfigDir(), FabricLoader.getInstance().getGameDir());
         Registry.register(BuiltInRegistries.BIOME_SOURCE, Identifier.fromNamespaceAndPath(MOD_ID, "terrain_diffusion"), TerrainDiffusionBiomeSource.CODEC);
         Registry.register(BuiltInRegistries.DENSITY_FUNCTION_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, "terrain_diffusion"), TerrainDiffusionDensityFunction.CODEC);
         Registry.register(BuiltInRegistries.DENSITY_FUNCTION_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, "surface_level"), TerrainSurfaceLevelFunction.CODEC);
@@ -57,8 +65,20 @@ public class TerrainDiffusionMc implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> ExplorerServer.stop());
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
-                dispatcher.register(literal("td-explore").executes(TerrainDiffusionMc::executeExplore))
-        );
+        {
+                dispatcher.register(literal("td-explore").executes(TerrainDiffusionMc::executeExplore));
+                dispatcher.register(literal("td-status").executes(TerrainDiffusionMc::executeStatus));
+        });
+    }
+
+    /** Prints which inference backend is active so GPU setups can be checked in game or from the console. */
+    private static int executeStatus(CommandContext<CommandSourceStack> ctx) {
+        String provider = com.github.xandergos.terraindiffusionmc.pipeline.OnnxModel.getResolvedInferenceProvider();
+        String text = "Terrain Diffusion: inference=" + provider
+                + ", java=" + System.getProperty("java.version")
+                + ", surface cap Y=" + com.github.xandergos.terraindiffusionmc.world.TerrainColumns.MAX_SURFACE_Y;
+        ctx.getSource().sendSuccess(() -> Component.literal(text), false);
+        return 1;
     }
 
     private static int executeExplore(CommandContext<CommandSourceStack> ctx) {

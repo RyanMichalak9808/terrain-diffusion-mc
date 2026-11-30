@@ -75,6 +75,18 @@ public final class TerrainDiffusionConfig {
         return configuredTileSize;
     }
 
+    /**
+     * CPU workers for the biome classifier's per-row passes (ported from Terrain Diffusion Plus,
+     * MIT). Zero selects all logical CPUs except one.
+     */
+    public static int hydrologyWorkerThreads() {
+        int available = Math.max(1, Runtime.getRuntime().availableProcessors());
+        int automatic = Math.max(1, available - 1);
+        int configured = readInt("worldgen.worker_threads", 0);
+        if (configured <= 0) return automatic;
+        return Math.min(configured, available);
+    }
+
     // ---------------------------------------------------------------------
     // Caves (ported from derekvawdrey/terrain-diffusion-plus, MIT)
     // ---------------------------------------------------------------------

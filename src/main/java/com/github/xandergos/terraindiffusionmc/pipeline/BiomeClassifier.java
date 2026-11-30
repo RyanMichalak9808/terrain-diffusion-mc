@@ -1,17 +1,69 @@
 package com.github.xandergos.terraindiffusionmc.pipeline;
 
+import com.github.xandergos.terraindiffusionmc.biome.BiomeRuleEngine;
+import com.github.xandergos.terraindiffusionmc.biome.TerrainBiomeCondition;
+import com.github.xandergos.terraindiffusionmc.biome.TerrainBiomeNoiseSample;
+import com.github.xandergos.terraindiffusionmc.biome.TerrainBiomeRegistry;
+import com.github.xandergos.terraindiffusionmc.biome.TerrainClimateSample;
+import com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig;
+import com.github.xandergos.terraindiffusionmc.hydrology.HydrologyParallel;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
- * Rule-based biome classifier port of _classify_biome in minecraft_api.py.
+ * Climate-based biome classifier.
  *
- * <p>Uses fixed-seed FastNoiseLite instances for climate and elevation noise perturbations.
- * Biome IDs match the Python server's _BIOME_ID mapping.
+ * <p>The returned values are internal biome settlement indexes. They are not
+ * Minecraft registry IDs. Version-specific code resolves each index to
+ * the matching biome key via the registry.</p>
+ *
+ * <p>Biome selection is data-driven: rules are defined in {@code biome_catalog.json}
+ * and evaluated by {@link BiomeRuleEngine}. The hardcoded decision tree has been
+ * replaced with rule-based evaluation.</p>
  */
 public final class BiomeClassifier {
+
+    private static final Logger LOG = LoggerFactory.getLogger(BiomeClassifier.class);
+
+    private static final int DETAIL_SHORELINE_PADDING = 24;
+
+    private static final TerrainBiomeRegistry REGISTRY = TerrainBiomeRegistry.instance();
+    private static final BiomeRuleEngine ENGINE = new BiomeRuleEngine(REGISTRY);
+
+    /**
+     * The two registry predicates the smoothing passes ask about, flattened to arrays.
+     *
+     * <p>Each smoothing pass asks {@code isHardBoundary}/{@code isBlendableLandBiome} once per
+     * cell and again for all nine (or twenty-five) cells of every window it counts, which on a
+     * 2048x2048 tile is tens of millions of calls into a map lookup that boxes the index. The
+     * answers are fixed for a given catalog, so they belong in a table. Same answers, same order,
+     * same result -- only the lookup changes.</p>
+     */
+    private static final int BIOME_INDEX_BOUND = REGISTRY.indexUpperBound();
+    private static final boolean[] HARD_BOUNDARY = new boolean[BIOME_INDEX_BOUND];
+    private static final boolean[] BLENDABLE_LAND = new boolean[BIOME_INDEX_BOUND];
+    static {
+        for (int index = 0; index < BIOME_INDEX_BOUND; index++) {
+            HARD_BOUNDARY[index] = REGISTRY.isHardBoundary((short) index);
+            BLENDABLE_LAND[index] = REGISTRY.isBlendableLandBiome((short) index);
+        }
+    }
 
     // Fixed-seed noise instances (matching Python's module-level _TEMP_NOISE etc.)
     private static final FastNoiseLite TEMP_NOISE, TEMP_NOISE_FINE;
     private static final FastNoiseLite PRECIP_NOISE;
     private static final FastNoiseLite SNOW_NOISE, SNOW_NOISE_FINE;
+    private static final FastNoiseLite BIOME_VARIANT_NOISE, CHERRY_GROVE_NOISE, PALE_GARDEN_NOISE;
+    private static final FastNoiseLite FOREST_CLEARING_NOISE, FLOWER_PATCH_NOISE;
+    private static final FastNoiseLite REGION_NOISE;
+    private static final FastNoiseLite REGION_WARP_X, REGION_WARP_Z;
+
+    /**
+     * Domain-warp displacement amplitude for {@link #sampleRegionNoise}, in blocks. Sized against
+     * the 5000-block region wavelength: enough to crinkle province borders into coastline-like
+     * shapes, small enough that provinces keep their overall position and ~1/3 area shares.
+     */
+    private static final float REGION_WARP_AMPLITUDE = 650f;
 
     static {
         TEMP_NOISE = makeFnl(12345, 1f/500f, 3, 2f, 0.5f);
@@ -19,6 +71,43 @@ public final class BiomeClassifier {
         PRECIP_NOISE = makeFnl(12345, 1f/500f, 5, 2f, 0.5f);
         SNOW_NOISE = makeFnl(12345, 1f/500f, 3, 2f, 0.5f);
         SNOW_NOISE_FINE = makeFnl(54321, 1f/128f, 2, 2f, 0.5f);
+        BIOME_VARIANT_NOISE = makeFnl(24680, 1f/650f, 3, 2f, 0.55f);
+
+        CHERRY_GROVE_NOISE = makeFnl(97531, 1f/320f, 3, 2f, 0.55f);
+        PALE_GARDEN_NOISE = makeFnl(86420, 1f/280f, 3, 2f, 0.55f);
+
+        FOREST_CLEARING_NOISE = makeFnl(112233, 1f/260f, 3, 2f, 0.54f);
+        FLOWER_PATCH_NOISE = makeFnl(445566, 1f/220f, 3, 2f, 0.54f);
+
+        // Large-wavelength (~5000 block) noise for gating rare/region-specific biomes
+        // and river density. Low octave count keeps it cheap and smooth across tile
+        // boundaries so region membership doesn't jitter at generation-tile seams.
+        REGION_NOISE = makeFnl(778899, 1f/5000f, 2, 2f, 0.5f);
+
+        // Domain-warp fields for the region noise. A 2-octave field's tercile contours are so
+        // smooth they render as concentric circular arcs around its extrema at map scale; warping
+        // the sampling coordinate wrinkles those borders organically at 1500/750/375-block scales
+        // WITHOUT changing the field's value distribution -- so the province tercile thresholds
+        // fitted by the biome lab (and the lab's distributional regionNoise model) stay valid.
+        REGION_WARP_X = makeFnl(881122, 1f/1500f, 3, 2f, 0.5f);
+        REGION_WARP_Z = makeFnl(993344, 1f/1500f, 3, 2f, 0.5f);
+    }
+
+    /**
+     * Large-wavelength region noise sampled by world coordinate -- the single implementation of
+     * the region field, domain warp included. Every consumer (the classify loop, hydrology's
+     * river-density gating, the warm-region lapse clamp, the explorer's spawn overlay) must go
+     * through here or province membership would disagree between systems.
+     */
+    public static float sampleRegionNoise(float worldX, float worldZ) {
+        float wx = worldX + REGION_WARP_AMPLITUDE * REGION_WARP_X.GetNoise(worldX, worldZ);
+        float wz = worldZ + REGION_WARP_AMPLITUDE * REGION_WARP_Z.GetNoise(worldX, worldZ);
+        return REGION_NOISE.GetNoise(wx, wz);
+    }
+
+    /** Extra elevation/climate pixels used by Explorer detail biome rendering. */
+    public static int detailShorelinePadding() {
+        return DETAIL_SHORELINE_PADDING;
     }
 
     private static FastNoiseLite makeFnl(int seed, float freq, int oct, float lac, float gain) {
@@ -32,14 +121,6 @@ public final class BiomeClassifier {
         return fnl;
     }
 
-    // Biome IDs
-    static final short PLAINS = 1, SNOWY_PLAINS = 3, DESERT = 5, SWAMP = 6;
-    static final short FOREST = 8, TAIGA = 15, SNOWY_TAIGA = 16, SAVANNA = 17;
-    static final short WINDSWEPT_HILLS = 19, JUNGLE = 23, BADLANDS = 26, MEADOW = 29;
-    static final short GROVE = 31, SNOWY_SLOPES = 32, FROZEN_PEAKS = 33, STONY_PEAKS = 35;
-    static final short WARM_OCEAN = 41, OCEAN = 44, COLD_OCEAN = 46, FROZEN_OCEAN = 48;
-    static final short FOREST_SPARSE = 108, TAIGA_SPARSE = 115, SNOWY_TAIGA_SPARSE = 116;
-
     /**
      * Classify biomes for a grid of pixels.
      *
@@ -51,192 +132,503 @@ public final class BiomeClassifier {
      * @param H          height
      * @param W          width
      * @param pixelSizeM physical size of one pixel in meters
-     * @return short array (H, W) with biome IDs
+     * @return short array (H, W) with TerrainBiomeCatalog indexes
      */
     public static short[] classify(float[] elev, float[] climate, int i0, int j0,
                                     float[] elevPadded, int H, int W, float pixelSizeM) {
+        long tStart = System.nanoTime();
         short[] out = new short[H * W];
-        for (int i = 0; i < H * W; i++) out[i] = PLAINS;
+        short defaultBiome = REGISTRY.defaultBiomeIndex();
+        HydrologyParallel.forEachIndex(0, H * W, index -> out[index] = defaultBiome);
 
         if (climate == null || climate.length < 4 * H * W) {
             return out;
         }
 
-        // Generate Perlin noise perturbations
-        float[] tempNoise = new float[H * W];
-        float[] precipNoiseFact = new float[H * W];
-        float[] snowNoise = new float[H * W];
+        float[] slopeRatio = computeSlopeRatio(elevPadded, H, W, pixelSizeM);
+        long tSlope = System.nanoTime();
 
-        for (int r = 0; r < H; r++) {
+        // Zone names resolve to rule-array indexes once per region instead of once per pixel.
+        // Resolved here rather than at class-init because the compiled rule set depends on which
+        // optional biome mods turned out to be installed.
+        ZoneIds zones = new ZoneIds(ENGINE);
+        HydrologyParallel.forEachRow(0, H, W, r -> {
+            // One scratch per row task: the rule engine reads a pixel's variables from it, and it
+            // must not be shared between worker threads.
+            BiomeRuleEngine.Scratch scratch = new BiomeRuleEngine.Scratch();
             for (int c = 0; c < W; c++) {
                 int idx = r * W + c;
+                // Noise is sampled here rather than into ten full-region arrays first: the values
+                // are consumed immediately by this pixel's rules, so keeping them in registers
+                // avoids writing and re-reading tens of megabytes per tile.
                 float nx = j0 + c, ny = i0 + r;
                 float tnc = TEMP_NOISE.GetNoise(nx, ny);
                 float tnf = TEMP_NOISE_FINE.GetNoise(nx, ny);
-                tempNoise[idx] = 0.4f * tnc + 0.2f * tnf;
+                float tempNoise = 0.4f * tnc + 0.2f * tnf;
+                float precipNoiseFactor = 1.0f + 0.2f * PRECIP_NOISE.GetNoise(nx, ny);
+                // SNOW_NOISE/SNOW_NOISE_FINE are constructed with the same seed and parameters as
+                // the temperature pair, so they are the same field: reuse the samples instead of
+                // evaluating five more octaves for identical values.
+                float snowNoise = 3.0f * tnc + 2.0f * tnf;
 
-                float pn = PRECIP_NOISE.GetNoise(nx, ny);
-                precipNoiseFact[idx] = 1.0f + 0.2f * pn;
+                float variantNoise = BIOME_VARIANT_NOISE.GetNoise(nx, ny);
+                // REGION_NOISE costs three noise fields (two warp octaves plus the region field)
+                // but only a handful of rules read it, so it joins the other rare fields on the
+                // engine's deferred sampler and is evaluated only for the pixels that ask.
+                float regionNoise = Float.NaN;
 
-                float snc = SNOW_NOISE.GetNoise(nx, ny);
-                float snf = SNOW_NOISE_FINE.GetNoise(nx, ny);
-                snowNoise[idx] = 3.0f * snc + 2.0f * snf;
+                boolean coastline = isCoastlineCandidate(elev, H, W, r, c, elev[idx], slopeRatio[idx]);
+                out[idx] = classifyPixel(elev[idx], climate, H, W, idx, tempNoise,
+                        precipNoiseFactor, snowNoise, variantNoise, regionNoise,
+                        slopeRatio[idx], coastline,
+                        nx, ny, scratch, zones);
             }
-        }
-
-        // Compute slope from padded elevation using Sobel (divide by pixelSizeM for ratio)
-        float[] slopeRatio = computeSlopeRatio(elevPadded, H, W, pixelSizeM);
-
-        // Process per-pixel
-        for (int r = 0; r < H; r++) {
-            for (int c = 0; c < W; c++) {
-                int idx = r * W + c;
-                float elevVal   = elev[idx];
-                float altM      = Math.max(0f, elevVal);
-                float slope     = slopeRatio[idx];
-
-                // Climate channels: [0]=temp, [1]=t_season, [2]=precip, [3]=p_cv
-                float temp     = climate[idx] + tempNoise[idx];
-                float tSeason  = climate[H * W + idx];
-                float precip   = Math.max(0f, climate[2 * H * W + idx]) * precipNoiseFact[idx];
-                float pCV      = climate[3 * H * W + idx];
-
-                // Derived climate variables
-                float tStd     = tSeason / 100f;
-                float tEff     = Math.max(0f, temp + 0.5f * tStd);
-                float pet      = Math.max(250f, 250f + 25f * tEff + 0.7f * tEff * tEff);
-                float aridity  = precip / Math.max(1f, pet);
-                float seasonPenalty = 1f - 0.35f * Math.min(1f, pCV / 100f);
-                float treeMoisture = aridity * seasonPenalty;
-
-                // Growing season
-                float amplitude = tStd * 1.414f;
-                float growingSeason;
-                if (amplitude < 0.1f) {
-                    growingSeason = temp > 5f ? 365f : 0f;
-                } else {
-                    float x = (5f - temp) / amplitude;
-                    if (x <= -1f) growingSeason = 365f;
-                    else if (x >= 1f) growingSeason = 0f;
-                    else growingSeason = 365f * (0.5f - (float) Math.asin(Math.max(-1f, Math.min(1f, x))) / (float) Math.PI);
-                }
-
-                float gsFactor = Math.max(0f, Math.min(1f, (growingSeason - 60f) / (150f - 60f)));
-                float effTreeMoisture = treeMoisture * gsFactor;
-
-                // Slope-dependent bare threshold
-                float moistureFactor = Math.max(0f, Math.min(1f, (treeMoisture - 0.35f) / 0.45f));
-                float bareThreshold = 0.7f + (1.19f - 0.7f) * moistureFactor;
-
-                // Tree coverage classification
-                boolean treesNone = effTreeMoisture < 0.2f;
-                boolean tooArid   = treeMoisture < 0.05f;
-                boolean tooCold   = growingSeason < 60f;
-                boolean barren    = tooArid || tooCold;
-                boolean treesSparse    = !treesNone && effTreeMoisture < 0.5f;
-                boolean treesForest    = !treesNone && effTreeMoisture >= 0.5f && effTreeMoisture < 0.8f;
-                boolean treesDense     = !treesNone && effTreeMoisture >= 0.8f && effTreeMoisture < 1.3f;
-                boolean treesRainforest = !treesNone && effTreeMoisture >= 1.3f;
-
-                // Slope overrides
-                boolean slopeMedium = slope >= 0.62f && slope < bareThreshold;
-                boolean slopeBare   = slope >= bareThreshold;
-                if (slopeMedium) {
-                    if (treesForest || treesDense || treesRainforest) { treesSparse = true; }
-                    treesForest = treesForest && false; treesDense = false; treesRainforest = false;
-                }
-                if (slopeBare) {
-                    treesNone = true; treesSparse = false; treesForest = false;
-                    treesDense = false; treesRainforest = false;
-                }
-
-                // Snow classification
-                float snowTemp = temp + snowNoise[idx];
-                boolean isSteep = slope > 0.78f;
-                boolean hasSnow = snowTemp < 0f && precip > 150f && !isSteep;
-
-                // Elevation/temp bands
-                boolean isOcean   = elevVal < 0f;
-                boolean mountains = altM > 2500f;
-                boolean lowland   = altM < 200f;
-                boolean frozen    = temp < -5f;
-                boolean cold      = temp >= -5f && temp < 5f;
-                boolean cool      = temp >= 5f  && temp < 12f;
-                boolean temperate = temp >= 12f && temp < 20f;
-                boolean warm      = temp >= 20f && temp < 26f;
-                boolean hot       = temp >= 26f;
-
-                short biome = PLAINS;
-
-                if (isOcean) {
-                    if (frozen) biome = FROZEN_OCEAN;
-                    else if (cold) biome = COLD_OCEAN;
-                    else if (warm || hot) biome = WARM_OCEAN;
-                    else biome = OCEAN;
-                } else if (mountains) {
-                    if (slopeBare) {
-                        biome = hasSnow ? FROZEN_PEAKS : STONY_PEAKS;
-                    } else if (hasSnow) {
-                        if (treesNone) biome = SNOWY_SLOPES;
-                        else if (treesSparse || treesForest) biome = SNOWY_TAIGA_SPARSE;
-                        else biome = SNOWY_TAIGA;
-                    } else if (treesNone) {
-                        if (barren) biome = WINDSWEPT_HILLS;
-                        else if (treeMoisture < 0.35f || precip < 350f) biome = GROVE;
-                        else biome = PLAINS;
-                    } else if (treesSparse || treesForest) {
-                        biome = TAIGA_SPARSE;
-                    } else {
-                        biome = TAIGA;
-                    }
-                } else {
-                    // Lowland/midland
-                    if (hasSnow && treesNone) {
-                        biome = SNOWY_PLAINS;
-                    } else if (hasSnow) {
-                        biome = (treesSparse || treesForest) ? SNOWY_TAIGA_SPARSE : SNOWY_TAIGA;
-                    } else if (treesNone) {
-                        if (warm || hot) biome = DESERT;
-                        else if (barren && !lowland && (cold || cool || temperate)) biome = GROVE;
-                        else if (treeMoisture < 0.35f || precip < 350f) biome = GROVE;
-                        else biome = PLAINS;
-                    } else if (treesSparse || treesForest) {
-                        if (hot) biome = JUNGLE;
-                        else if (warm && treesSparse && !slopeMedium) biome = SAVANNA;
-                        else if (warm && treesForest) biome = FOREST_SPARSE;
-                        else if (temperate) biome = FOREST_SPARSE;
-                        else biome = TAIGA_SPARSE;
-                    } else if (treesDense) {
-                        if (hot) biome = JUNGLE;
-                        else if (warm && lowland) biome = SWAMP;
-                        else if (cool || cold) biome = TAIGA;
-                        else biome = FOREST;
-                    } else { // rainforest
-                        if (hot || (warm && temp >= 18f && tStd < 5f)) biome = JUNGLE;
-                        else if (lowland) biome = SWAMP;
-                        else if (cool || cold) biome = TAIGA;
-                        else biome = FOREST;
-                    }
-                }
-
-                // Bare slope override for lowland/non-mountain cliffs
-                if (slopeBare && !isOcean && !mountains) {
-                    biome = hasSnow ? FROZEN_PEAKS : STONY_PEAKS;
-                }
-
-                out[idx] = biome;
-            }
-        }
+        });
+        long tRules = System.nanoTime();
+        smoothIsolatedTransitions(out, H, W);
+        smoothOrganicTransitions(out, H, W);
+        long tSmooth = System.nanoTime();
+        LOG.debug("BiomeClassifier.classify {}x{} phases (ms): slope={} noiseAndRules={} smoothing={} total={}",
+                H, W, millis(tStart, tSlope), millis(tSlope, tRules),
+                millis(tRules, tSmooth), millis(tStart, tSmooth));
         return out;
     }
 
+    private static long millis(long fromNanos, long toNanos) {
+        return (toNanos - fromNanos) / 1_000_000L;
+    }
+
+    private static void smoothIsolatedTransitions(short[] biomes, int H, int W) {
+        short[] src = biomes.clone();
+        HydrologyParallel.forEachRow(1, H - 1, W, r -> {
+            int[] counts = new int[BIOME_INDEX_BOUND];
+            short[] touched = new short[9];
+            for (int c = 1; c < W - 1; c++) {
+                int idx = r * W + c;
+                short current = src[idx];
+                if (HARD_BOUNDARY[current]) continue;
+                // Inside a biome nothing can change: all nine cells count as `current`, which is
+                // neither isolated nor outvoted. Most of a tile is interior, so testing for that
+                // first skips the counting entirely.
+                if (isUniform3x3(src, W, idx, current)) continue;
+
+                int touchedCount = collectBiomeCounts(
+                        src, W, r, c, 1, false, counts, touched);
+                int same = counts[current];
+                short best = current;
+                int bestCount = 0;
+                for (int candidateIndex = 0; candidateIndex < touchedCount; candidateIndex++) {
+                    short candidate = touched[candidateIndex];
+                    int count = counts[candidate];
+                    if (count > bestCount) {
+                        bestCount = count;
+                        best = candidate;
+                    }
+                }
+
+                if (same <= 2 && best != current && bestCount >= 5) {
+                    biomes[idx] = best;
+                }
+                clearBiomeCounts(counts, touched, touchedCount);
+            }
+        });
+    }
+
+    private static void smoothOrganicTransitions(short[] biomes, int H, int W) {
+        short[] src = biomes.clone();
+
+        // 3x3 local majority. This rounds off jagged edges and creates
+        // less blocky transitions without touching coast/ocean/peak boundaries.
+        short[] localSource = src;
+        HydrologyParallel.forEachRow(1, H - 1, W, r -> {
+            int[] counts = new int[BIOME_INDEX_BOUND];
+            short[] touched = new short[9];
+            for (int c = 1; c < W - 1; c++) {
+                int idx = r * W + c;
+                short current = localSource[idx];
+                if (!BLENDABLE_LAND[current]) continue;
+                if (isUniform3x3(localSource, W, idx, current)) continue;
+
+                int touchedCount = collectBiomeCounts(
+                        localSource, W, r, c, 1, true, counts, touched);
+                short best = current;
+                int bestCount = 0;
+                int currentCount = counts[current];
+                for (int candidateIndex = 0; candidateIndex < touchedCount; candidateIndex++) {
+                    short candidate = touched[candidateIndex];
+                    int count = counts[candidate];
+                    if (count > bestCount) {
+                        bestCount = count;
+                        best = candidate;
+                    }
+                }
+
+                if (best != current && bestCount >= 6 && currentCount <= 3) {
+                    biomes[idx] = best;
+                }
+                clearBiomeCounts(counts, touched, touchedCount);
+            }
+        });
+
+        src = biomes.clone();
+        short[] broadSource = src;
+        HydrologyParallel.forEachRow(2, H - 2, W, r -> {
+            int[] counts = new int[BIOME_INDEX_BOUND];
+            short[] touched = new short[25];
+            for (int c = 2; c < W - 2; c++) {
+                int idx = r * W + c;
+                short current = broadSource[idx];
+                if (!BLENDABLE_LAND[current]) continue;
+                // Same reasoning as the 3x3 passes: a cell whose whole 5x5 window is one biome
+                // cannot be outvoted by it, so counting twenty-five cells only to reach
+                // best == current is wasted. Most of a tile is interior.
+                if (isUniform5x5(broadSource, W, idx, current)) continue;
+
+                int touchedCount = collectBiomeCounts(
+                        broadSource, W, r, c, 2, true, counts, touched);
+                short best = current;
+                int bestCount = 0;
+                int currentCount = counts[current];
+                for (int candidateIndex = 0; candidateIndex < touchedCount; candidateIndex++) {
+                    short candidate = touched[candidateIndex];
+                    int count = counts[candidate];
+                    if (count > bestCount) {
+                        bestCount = count;
+                        best = candidate;
+                    }
+                }
+
+                if (best != current && bestCount >= 15 && currentCount <= 7) {
+                    biomes[idx] = best;
+                }
+                clearBiomeCounts(counts, touched, touchedCount);
+            }
+        });
+    }
+
+    /** Whether every cell of the 3x3 around {@code idx} already holds {@code value}. */
+    private static boolean isUniform3x3(short[] source, int width, int idx, short value) {
+        int above = idx - width;
+        int below = idx + width;
+        return source[above - 1] == value && source[above] == value && source[above + 1] == value
+                && source[idx - 1] == value && source[idx + 1] == value
+                && source[below - 1] == value && source[below] == value && source[below + 1] == value;
+    }
+
+    /** Whether every cell of the 5x5 around {@code idx} already holds {@code value}. */
+    private static boolean isUniform5x5(short[] source, int width, int idx, short value) {
+        for (int dr = -2; dr <= 2; dr++) {
+            int row = idx + dr * width;
+            for (int dc = -2; dc <= 2; dc++) {
+                if (source[row + dc] != value) return false;
+            }
+        }
+        return true;
+    }
+
+    private static int collectBiomeCounts(short[] source, int width, int row, int col, int radius,
+                                          boolean blendableOnly, int[] counts, short[] touched) {
+        int touchedCount = 0;
+        for (int dr = -radius; dr <= radius; dr++) {
+            for (int dc = -radius; dc <= radius; dc++) {
+                short candidate = source[(row + dr) * width + col + dc];
+                if (blendableOnly ? !BLENDABLE_LAND[candidate] : HARD_BOUNDARY[candidate]) {
+                    continue;
+                }
+                if (counts[candidate]++ == 0) touched[touchedCount++] = candidate;
+            }
+        }
+        return touchedCount;
+    }
+
+    private static void clearBiomeCounts(int[] counts, short[] touched, int touchedCount) {
+        for (int index = 0; index < touchedCount; index++) counts[touched[index]] = 0;
+    }
+
+    /** Noise fields only a handful of rare rules gate on; sampled when one of them asks. */
+    private static final TerrainBiomeCondition.Variable[] RARE_NOISE_FIELDS = {
+            TerrainBiomeCondition.Variable.CHERRY_NOISE,
+            TerrainBiomeCondition.Variable.PALE_NOISE,
+            TerrainBiomeCondition.Variable.CLEARING_NOISE,
+            TerrainBiomeCondition.Variable.FLOWER_NOISE,
+            TerrainBiomeCondition.Variable.REGION_NOISE,
+    };
+
+    private static final BiomeRuleEngine.NoiseSampler RARE_NOISE_SAMPLER = (variable, x, z) ->
+            switch (variable) {
+                case CHERRY_NOISE -> CHERRY_GROVE_NOISE.GetNoise(x, z);
+                case PALE_NOISE -> PALE_GARDEN_NOISE.GetNoise(x, z);
+                case CLEARING_NOISE -> FOREST_CLEARING_NOISE.GetNoise(x, z);
+                case FLOWER_NOISE -> FLOWER_PATCH_NOISE.GetNoise(x, z);
+                case REGION_NOISE -> sampleRegionNoise(x, z);
+                default -> Float.NaN;
+            };
+
+    private static short classifyPixel(float elevation, float[] climate, int H, int W, int idx,
+                                        float tempNoise, float precipNoiseFactor, float snowNoise,
+                                        float variantNoise, float regionNoise,
+                                        float slope, boolean coastline,
+                                        float worldX, float worldZ,
+                                        BiomeRuleEngine.Scratch scratch, ZoneIds zones) {
+        float temp = climate[idx] + tempNoise;
+        float tSeason = climate[H * W + idx];
+        float precip = Math.max(0f, climate[2 * H * W + idx]) * precipNoiseFactor;
+        float pCV = climate[3 * H * W + idx];
+
+        TerrainClimateSample sample = deriveSample(elevation, temp, tSeason, precip, pCV,
+                snowNoise, variantNoise, slope);
+        scratch.setClimate(sample);
+        scratch.setNoise(variantNoise, Float.NaN, Float.NaN, Float.NaN, Float.NaN,
+                regionNoise);
+        scratch.deferNoise(RARE_NOISE_SAMPLER, worldX, worldZ, RARE_NOISE_FIELDS);
+
+        short defaultIndex = REGISTRY.defaultBiomeIndex();
+        short biome = ENGINE.select(zones.of(sample, coastline), scratch, defaultIndex, worldX, worldZ);
+        if (sample.bareSlope() && !sample.ocean() && !sample.mountain()) {
+            biome = ENGINE.select(zones.bareSlope, scratch, biome, worldX, worldZ);
+        }
+        return biome;
+    }
+
+    /**
+     * The four dispatch zones plus {@code bareSlope}, resolved to rule-array indexes. Mirrors
+     * {@link #zoneFor} exactly; that method stays the readable definition and is what cold callers
+     * (the explorer overlay) use.
+     */
+    private static final class ZoneIds {
+        final int ocean;
+        final int beach;
+        final int mountain;
+        final int lowland;
+        final int bareSlope;
+
+        ZoneIds(BiomeRuleEngine engine) {
+            ocean = engine.zoneId("ocean");
+            beach = engine.zoneId("beach");
+            mountain = engine.zoneId("mountain");
+            lowland = engine.zoneId("lowland");
+            bareSlope = engine.zoneId("bareSlope");
+        }
+
+        int of(TerrainClimateSample sample, boolean coastline) {
+            if (sample.ocean()) return ocean;
+            if (coastline && !sample.mountain()) return beach;
+            if (sample.mountain()) return mountain;
+            return lowland;
+        }
+    }
+
+    /**
+     * The pure derivation {@code classifyPixel} performs between raw climate values and the
+     * {@link TerrainClimateSample} the rule engine sees: PET/moisture chain, tree buckets,
+     * slope adjustments, snow test, zone flags. Extracted so {@link #probeCoarsePixel} can run
+     * the identical logic on hypothetical (coarse-map) pixels.
+     */
+    private static TerrainClimateSample deriveSample(float elevation, float temp, float tSeason,
+                                                      float precip, float pCV, float snowNoise,
+                                                      float variantNoise, float slope) {
+        float altM = Math.max(0f, elevation);
+
+        float tStd = tSeason / 100f;
+        float tEff = Math.max(0f, temp + 0.5f * tStd);
+        float pet = Math.max(250f, 250f + 25f * tEff + 0.7f * tEff * tEff);
+        float aridity = precip / Math.max(1f, pet);
+        float seasonPenalty = 1f - 0.35f * clamp01(pCV / 100f);
+        float treeMoisture = aridity * seasonPenalty;
+
+        float amplitude = tStd * 1.414f;
+        float growingSeason;
+        if (amplitude < 0.1f) {
+            growingSeason = temp > 5f ? 365f : 0f;
+        } else {
+            float x = (5f - temp) / amplitude;
+            if (x <= -1f) growingSeason = 365f;
+            else if (x >= 1f) growingSeason = 0f;
+            else growingSeason = 365f * (0.5f - (float) Math.asin(clamp(x, -1f, 1f)) / (float) Math.PI);
+        }
+
+        float gsFactor = clamp01((growingSeason - 60f) / (150f - 60f));
+        float effTreeMoisture = treeMoisture * gsFactor;
+
+        float moistureFactor = clamp01((treeMoisture - 0.35f) / 0.45f);
+        float bareThreshold = 0.7f + (1.19f - 0.7f) * moistureFactor;
+
+        boolean treesNone = effTreeMoisture < 0.2f;
+        boolean tooArid = treeMoisture < 0.05f;
+        boolean tooCold = growingSeason < 60f;
+        boolean barren = tooArid || tooCold;
+        boolean treesSparse = !treesNone && effTreeMoisture < 0.5f;
+        boolean treesForest = !treesNone && effTreeMoisture >= 0.5f && effTreeMoisture < 0.8f;
+        boolean treesDense = !treesNone && effTreeMoisture >= 0.8f && effTreeMoisture < 1.3f;
+        boolean treesRainforest = !treesNone && effTreeMoisture >= 1.3f;
+
+        boolean slopeMedium = slope >= 0.62f && slope < bareThreshold;
+        boolean slopeBare = slope >= bareThreshold;
+        if (slopeMedium) {
+            if (treesForest || treesDense || treesRainforest) treesSparse = true;
+            treesForest = false;
+            treesDense = false;
+            treesRainforest = false;
+        }
+        if (slopeBare) {
+            // Slopes just past the bare threshold in moist/temperate climates sometimes keep
+            // clinging scrub or trees instead of going fully barren, so mountainsides aren't
+            // uniformly rock. Gated by variantNoise for spatially coherent patches (not pixel
+            // jitter) and capped well short of true near-vertical terrain.
+            boolean staysVegetated = slope < bareThreshold + 0.35f && treeMoisture > 0.15f
+                    && variantNoise > 0.3f;
+            if (staysVegetated) {
+                slopeBare = false;
+                if (treesForest || treesDense || treesRainforest) treesSparse = true;
+            } else {
+                treesNone = true;
+                treesSparse = false;
+                treesForest = false;
+                treesDense = false;
+                treesRainforest = false;
+            }
+        }
+
+        float treeCoverage;
+        if (treesRainforest) treeCoverage = 1.00f;
+        else if (treesDense) treeCoverage = 0.85f;
+        else if (treesForest) treeCoverage = 0.62f;
+        else if (treesSparse) treeCoverage = 0.35f;
+        else treeCoverage = 0.00f;
+        float sparsity = clamp01(1.0f - treeCoverage);
+
+        float snowTemp = temp + snowNoise;
+        boolean isSteep = slope > 0.78f;
+
+        // Steep faces normally shed snow, but applying that unconditionally made snow and
+        // steepness mutually exclusive -- which silently made the two biomes defined as *both*
+        // (frozen_peaks and jagged_peaks, whose rules are `bareSlope && snowy`) essentially
+        // unreachable, since bareSlope needs slope >= 0.7 and snow needed slope <= 0.78. High
+        // alpine terrain holds snow on steep ground in reality, so the shedding rule now only
+        // applies below the snow line.
+        boolean shedsSnow = isSteep && altM <= 1500f;
+
+        boolean hasSnow = (snowTemp < -2f || (altM > 800f && snowTemp < -0.5f))
+                && precip > 150f && !shedsSnow;
+
+        boolean isOcean = elevation < 0f;
+        boolean mountains = altM > 2500f;
+        boolean lowland = altM < 200f;
+
+        // elevationM carries the SIGNED elevation, so ocean-zone rules can discriminate on real
+        // seafloor depth (the deep_* ocean biomes gate on `elevationM < -250`). altM stays clamped
+        // for the derived flags below, which are all land concepts. Land pixels are unaffected:
+        // every non-ocean zone is only reached when elevation >= 0, where the two are identical.
+        return new TerrainClimateSample(elevation, temp, tSeason, precip, pCV,
+                treeMoisture, aridity, treeMoisture, treeCoverage, sparsity, slope, growingSeason,
+                isOcean, hasSnow, slopeBare, mountains, lowland);
+    }
+
+    /** The zone {@code classifyPixel} dispatches this sample to (before the bareSlope pass). */
+    public static String zoneFor(TerrainClimateSample sample, boolean coastline) {
+        if (sample.ocean()) return "ocean";
+        if (coastline && !sample.mountain()) return "beach";
+        if (sample.mountain()) return "mountain";
+        return "lowland";
+    }
+
+    private static short selectBiome(TerrainClimateSample sample, TerrainBiomeNoiseSample noiseValues,
+                                      boolean coastline, float worldX, float worldZ) {
+        short defaultIndex = REGISTRY.defaultBiomeIndex();
+        short biome = ENGINE.select(zoneFor(sample, coastline), sample, noiseValues,
+                defaultIndex, worldX, worldZ);
+
+        if (sample.bareSlope() && !sample.ocean() && !sample.mountain()) {
+            biome = ENGINE.select("bareSlope", sample, noiseValues, biome, worldX, worldZ);
+        }
+
+        return biome;
+    }
+
+    /** Result of {@link #probeCoarsePixel}: the winning biome plus everything the rule engine
+     *  saw, so callers can also test individual biomes' rules against the same pixel. */
+    public record CoarseProbe(short winner, TerrainClimateSample sample,
+                               TerrainBiomeNoiseSample noise) {}
+
+    /**
+     * Classifies a hypothetical pixel described by coarse-map climate values, for the explorer's
+     * exact-spawn overlay. Runs the identical derivation and rule-engine selection as
+     * {@code classifyPixel}, sampling every fixed-seed noise field (temperature/precipitation
+     * jitter, snow, the variant/cherry/pale/clearing/flower gates and the large-wavelength region
+     * field) at the given world-block coordinate -- these fields are deterministic in world space,
+     * so noise-gated rules (e.g. the region provinces) resolve to their true spatial answer
+     * instead of being unknowable the way they are for interval-based candidate filters.
+     *
+     * <p>What it cannot reproduce from coarse data: the sub-cell elevation/temperature detail,
+     * real slopes, and the coastline test ({@code coastline} is always false, so beach-zone rules
+     * never match). Pass a representative {@code slope} for the microsite being asked about.</p>
+     */
+    public static CoarseProbe probeCoarsePixel(float elevation, float baseTemp, float tSeason,
+                                                float basePrecip, float pCV, float slope,
+                                                float blockX, float blockZ) {
+        float tnc = TEMP_NOISE.GetNoise(blockX, blockZ);
+        float tnf = TEMP_NOISE_FINE.GetNoise(blockX, blockZ);
+        float temp = baseTemp + 0.4f * tnc + 0.2f * tnf;
+
+        float precip = Math.max(0f, basePrecip) * (1.0f + 0.2f * PRECIP_NOISE.GetNoise(blockX, blockZ));
+
+        float snc = SNOW_NOISE.GetNoise(blockX, blockZ);
+        float snf = SNOW_NOISE_FINE.GetNoise(blockX, blockZ);
+        float snowNoise = 3.0f * snc + 2.0f * snf;
+
+        float variantNoise = BIOME_VARIANT_NOISE.GetNoise(blockX, blockZ);
+        TerrainClimateSample sample = deriveSample(elevation, temp, tSeason, precip, pCV,
+                snowNoise, variantNoise, slope);
+        TerrainBiomeNoiseSample noise = new TerrainBiomeNoiseSample(
+                variantNoise,
+                CHERRY_GROVE_NOISE.GetNoise(blockX, blockZ),
+                PALE_GARDEN_NOISE.GetNoise(blockX, blockZ),
+                FOREST_CLEARING_NOISE.GetNoise(blockX, blockZ),
+                FLOWER_PATCH_NOISE.GetNoise(blockX, blockZ),
+                sampleRegionNoise(blockX, blockZ));
+
+        short winner = selectBiome(sample, noise, false, blockX, blockZ);
+        return new CoarseProbe(winner, sample, noise);
+    }
+
+    private static boolean isCoastlineCandidate(float[] elev, int H, int W, int r, int c,
+                                                float elevation, float slope) {
+
+        if (elevation < 0f || elevation > 18f || slope > 0.35f) return false;
+
+        int waterCount = 0;
+        int deepWaterCount = 0;
+        int landCount = 0;
+        int higherLandCount = 0;
+        int radius = 5;
+        for (int dr = -radius; dr <= radius; dr++) {
+            int rr = r + dr;
+            if (rr < 0 || rr >= H) continue;
+            for (int dc = -radius; dc <= radius; dc++) {
+                int cc = c + dc;
+                if (cc < 0 || cc >= W) continue;
+                if (dr == 0 && dc == 0) continue;
+                float neighbour = elev[rr * W + cc];
+                if (neighbour < 0f) {
+                    waterCount++;
+                    if (neighbour < -12f) deepWaterCount++;
+                } else {
+                    landCount++;
+                    if (neighbour > 6f) higherLandCount++;
+                }
+            }
+        }
+
+        return waterCount >= 8 && landCount >= 8 && higherLandCount >= 3
+                && (deepWaterCount >= 2 || waterCount >= 18);
+    }
+
     private static float[] computeSlopeRatio(float[] elevPadded, int H, int W, float pixelSizeM) {
-        // Sobel kernels / 8 applied to (H+2, W+2) padded array → (H, W) output
         float[] slope = new float[H * W];
         int PW = W + 2;
         float[] sx = {-1,0,1, -2,0,2, -1,0,1};
         float[] sy = {-1,-2,-1, 0,0,0, 1,2,1};
-        for (int r = 0; r < H; r++) {
+        HydrologyParallel.forEachRow(0, H, W, r -> {
             for (int c = 0; c < W; c++) {
                 float dx = 0, dy = 0;
                 for (int kr = 0; kr < 3; kr++)
@@ -248,7 +640,15 @@ public final class BiomeClassifier {
                 dx /= 8f; dy /= 8f;
                 slope[r * W + c] = (float) Math.sqrt(dx * dx + dy * dy) / pixelSizeM;
             }
-        }
+        });
         return slope;
+    }
+
+    private static float clamp01(float v) {
+        return clamp(v, 0f, 1f);
+    }
+
+    private static float clamp(float v, float min, float max) {
+        return Math.max(min, Math.min(max, v));
     }
 }

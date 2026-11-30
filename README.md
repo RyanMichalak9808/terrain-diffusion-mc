@@ -51,13 +51,20 @@ Use the `-cuda` build only if you are on Linux, or have an NVIDIA GPU and prefer
 
 ## Supported Minecraft versions
 
-This mod targets Minecraft **26.x**:
-**26.1**, **26.2**, and **26.3**. A single jar declares compatibility with the whole `>=26.1`
-range, and the build can produce a jar against any specific target with
-`./gradlew build -PmcTarget=261|262|263` (or `./gradlew buildAllMc` for all three).
-Minecraft 26.x requires **Java 25**.
+The `master` branch of this fork targets **Minecraft 26.3** (Fabric loader 0.20.1+, Fabric API 0.167.0+26.3) and needs **Java 25**.
+The CUDA build still uses ONNX Runtime 1.18.0 with **cuDNN 8.9.7**, unchanged from the 1.21.11 builds.
+The old 1.21.11 code is kept on the `cudnn-8.9-backup` branch, and the 1.21.11 jars above are still built from it.
 
-> For Minecraft 1.20.1 / 1.21.1 / 1.21.11 (the last obfuscated releases) use the older 2.x builds.
+Changes in this fork's 26.3 version (3.0.0):
+
+- Caves: vanilla-style cheese, spaghetti and noodle caves, plus carvers that are lifted to fit the taller terrain, and caves that can reach mountain summits (adapted from [Terrain Diffusion Plus](https://github.com/derekvawdrey/terrain-diffusion-plus)).
+- Biomes: the Terrain Diffusion Plus biome catalog (`biome_catalog.json`), so structures such as villages, mansions and monuments find their biomes.
+- Fast `/locate`: far searches use a cheap coarse-map estimate instead of generating full tiles.
+- Height: world scale 6 now goes up to Y 2031 (the 26.3 maximum) instead of being cut off at 1024.
+- `/td-status` shows which inference backend (CUDA, DirectML, CoreML or CPU) is active.
+- The `/td-explore` web page only accepts requests from your own computer.
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for credits.
 
 ## Requirements
 
@@ -111,6 +118,21 @@ explorer.port=19801
 # Each coarse pixel covers a large area (hundreds of blocks), so 16–128 is typically sufficient.
 spawn_search.initial_size=16
 spawn_search.max_size=128
+
+# CPU threads for the biome classifier. 0 = all logical CPUs except one.
+worldgen.worker_threads=0
+
+# Caves (ported from Terrain Diffusion Plus by Derek Vawdrey, MIT).
+# Vanilla's noise caves (cheese, spaghetti, noodle, entrances), cut by the
+# terrain-diffusion-mc:cave_density density function so they reach the summits.
+caves.noise_caves=true
+# Move carver altitudes (vanilla caves and canyons, and other mods' carvers) up into the
+# taller world so caves fill the mountains instead of a band near bedrock. No effect at scale 1.
+caves.lift_carvers=true
+# Raise a lifted carver's spawn chance by the factor its range grew, so caves stay as common.
+caves.density_compensation=true
+# Run every carver band whose authored top is above sea level to the top of the world.
+caves.reach_summits=true
 ```
 
 ### Per-world settings
