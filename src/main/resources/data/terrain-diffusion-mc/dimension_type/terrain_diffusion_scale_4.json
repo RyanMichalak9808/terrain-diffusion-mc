@@ -40,10 +40,10 @@
   "has_ceiling": false,
   "has_ender_dragon_fight": false,
   "has_skylight": true,
-  "height": 1472,
+  "height": 1712,
   "infiniburn": "#minecraft:infiniburn_overworld",
-  "logical_height": 1472,
-  "min_y": -64,
+  "logical_height": 1712,
+  "min_y": -304,
   "monster_spawn_block_light_limit": 0,
   "monster_spawn_light_level": {
     "type": "minecraft:uniform",

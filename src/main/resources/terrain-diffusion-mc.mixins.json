@@ -8,7 +8,10 @@
     "ChunkGeneratorMixin",
     "FarLookupHeightMixin",
     "MinecraftServerMixin",
-    "NoiseBasedChunkGeneratorMixin"
+    "NoiseBasedChunkGeneratorMixin",
+    "UnderlandsDecorationMixin",
+    "UnderlandsFluidMixin",
+    "VanillaOreBlobMixin"
   ],
   "injectors": {
     "defaultRequire": 1

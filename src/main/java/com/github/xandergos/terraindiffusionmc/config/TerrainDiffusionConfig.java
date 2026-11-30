@@ -124,6 +124,50 @@ public final class TerrainDiffusionConfig {
         return readBoolean("caves.reach_summits", true);
     }
 
+    /**
+     * Where the underlands field (cave density and ore motherlode noise) is computed:
+     * {@code auto} (GPU when a CUDA/DirectML session passes its self-test, otherwise Java),
+     * {@code gpu} (same, but log loudly if the GPU is unavailable), {@code onnx-cpu} (the ONNX graph on
+     * the CPU execution provider) or {@code java} (the Java fallback). All give identical output.
+     */
+    public static String underlandsBackend() {
+        return readString("underlands.backend", "auto");
+    }
+
+    /** Fixed number of points per GPU batch (the ONNX graph's static input size). */
+    public static int underlandsGpuBatch() {
+        int v = readInt("underlands.gpu_batch", 32768);
+        return Math.max(4096, Math.min(262144, v));
+    }
+
+    /** How long the GPU dispatcher waits to gather chunks from several worldgen threads, in microseconds. */
+    public static int underlandsBatchWindowMicros() {
+        return Math.max(0, Math.min(20000, readInt("underlands.batch_window_us", 1500)));
+    }
+
+    /** Requests smaller than this many points are computed in Java even when the GPU is active. */
+    public static int underlandsGpuMinPoints() {
+        return Math.max(0, readInt("underlands.gpu_min_points", 512));
+    }
+
+    /** Ore motherlodes, host rock and cave lighting from the underlands material rule. */
+    public static boolean motherlodesEnabled() {
+        return readBoolean("ores.motherlodes", true);
+    }
+
+    /**
+     * What happens to vanilla's small ore blobs in Terrain Diffusion worlds: {@code keep},
+     * {@code reduced} (one in four kept) or {@code off}.
+     */
+    public static String vanillaOreBlobs() {
+        return readString("ores.vanilla_blobs", "reduced");
+    }
+
+    /** Simple Abyssal Vault structures on underlands cavern floors. */
+    public static boolean abyssalVaultsEnabled() {
+        return readBoolean("underlands.abyssal_vaults", true);
+    }
+
     private static void loadDefaults() {
         boolean loadedFromResource = false;
         try (InputStream in = TerrainDiffusionConfig.class.getResourceAsStream(RESOURCE_PATH)) {
