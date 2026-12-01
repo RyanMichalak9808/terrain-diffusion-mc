@@ -1,0 +1,65 @@
+# Changelog: Turbocharged Terrain Diffusion 3.5.0 (beta)
+
+Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
+
+> **Beta.** Built and tested on a headless CPU-only server. It has not yet been played on a real GPU or with a full client. Please start a **new world**. Do not open 2.2.0 worlds with it.
+
+## Requirements
+- Minecraft **26.3**, Fabric Loader **0.20.1+**, Fabric API, **Java 25**
+- CUDA build: CUDA 12.x + **cuDNN 8.9.7**, the same as before (GTX 10-series works)
+- Server-side only: players with an unmodded (vanilla) client can join
+- Optional: Distant Horizons 3.3+; td-vanilla-structures (Vast Structures 1.0.5) for extra structures
+
+## Downloads
+In `releases/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
+- Windows: run `get-3.5.0-cuda-jar.bat` (NVIDIA) or `get-3.5.0-cpu-jar.bat`. It downloads the parts, joins them and checks them.
+- Linux/macOS: `join-3.5.0-jars.sh`, then check the jar against `SHA256SUMS-3.5.0.txt`.
+
+## 3.5.0: Overboost mega-structures
+- Four new large structures, each made of 20 to 40+ pieces laid out by a small built-in AI model (`overboost_v1.onnx`, 7 MB):
+  - **Cliffside Winter Fortress** on sheer cliff edges
+  - **High-Peak Mountain Temple** on prominent summits
+  - **Massive Valley Bridge** across deep valleys (with a valley-span detector)
+  - **Underlands Ruin**, a decayed compound in the deep caverns
+- The same seed always gives the same structures. 44 original building pieces are included.
+- Stone foundations extend down to solid ground, so nothing floats over cliffs or gorges.
+- **Switchback trails:** surface structures get a dirt-path trail 150 to 400 blocks long down to a trailhead. It is routed by slope-limited pathfinding with hairpin turns, cut-and-fill, retaining walls and railings. This runs on the CPU only.
+- Runs on the GPU through TwinScroll, about 5 ms per structure on the CPU. A self-check at load falls back to the CPU if the GPU result disagrees.
+- New command: `/td-overboost` (status, find, site, trail).
+- Settings: `twinscroll.overboost.*` (enabled, backend, min_modules, trail grade, slope and turn penalties)
+
+## 3.4.0: Distant Horizons support
+- Optional bridge: Distant Horizons builds far-away LODs directly from TD's terrain data. A CPU test pregenerated about 4x faster.
+- Settings: `distant_horizons.enabled`, `distant_horizons.threads`
+- TTD's GPU models now share one manager, **TwinScroll** (`twinscroll.*` settings). The cave model was renamed **Turbine**. Old `underlands.*` settings still work.
+
+## 3.3.0: Regions and travel
+- **Provinces:** Wildwood (wetter), Heartland and Highlands (colder) span about 9,000 blocks each, shift the climate and change which biomes are common.
+- **Scale-aware biomes:** the biome layout is the same at every scale, and larger scales zoom in on it.
+- Dirt paths give +30% walking speed, mounts included. Minecarts reach up to 24 blocks/s on straight, level track with a player riding.
+- `/td-explore` map: biome layer, heatmaps, legend, hover readout and a copyable `/tp` command.
+- Fixed: a race at world load that sometimes made the session use seed 0.
+
+## 3.1.0 to 3.2.0: Underlands and caves
+- **Underlands:** a deep layer below the normal world whose floor sinks lower at bigger scales (min Y = -64 - 80 × (scale - 1)). It has huge caverns, ore motherlodes, vaults and glow lichen. The deep dark becomes an underlands grotto.
+- The cave shapes come from a small GPU graph (**Turbine**). On CPU, a Java version gives exactly the same blocks, and the GPU is self-checked against it at world load.
+- New cave styles inspired by JJThunder's ideas (clean-room, no copied files). Vanilla cave carvers are off by default (`caves.vanilla_carvers`).
+- Fixed deep lava and aquifer flooding that broke deep caverns.
+- World presets `terrain_diffusion_scale_N` for dedicated servers
+
+## 3.0.0: Port to Minecraft 26.3
+- Ported from 1.21.11 to 26.3 on Java 25 and Fabric Loader 0.20.1
+- CUDA build still pinned to ONNX Runtime 1.18.0 + cuDNN 8.9.7. A build check now prevents changes to the GPU setup.
+- Terrain height up to Y 2031
+- Extra biome catalogue and caves from terrain-diffusion-plus (MIT, credited in THIRD_PARTY_NOTICES.md)
+- `/td-status` shows the active backend (CUDA, DirectML, CoreML or CPU)
+- `/locate` gives a quick coarse estimate for far-away targets
+
+## Known issues
+- Not yet tested on a real GPU: VRAM use, speed and the GPU self-checks still need confirming.
+- Structures were checked at scale 2 only. Scales 4 and 6 are untested in-world.
+- Forcing many chunks to generate in one server tick (a test-only command pattern) can crash with "Requested chunk unavailable during world generation". This also happens with Overboost off. Normal play hasn't shown it.
+- First-time `/locate` on CPU can take 30 to 65 seconds.
+
+## Credits
+Terrain Diffusion by xandergos. terrain-diffusion-plus by derekvawdrey (MIT). terrain-diffusion-horizons by LMaxRouterCN (MPL-2.0, ported DH bridge files keep their license header).
