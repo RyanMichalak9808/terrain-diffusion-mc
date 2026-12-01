@@ -51,14 +51,17 @@ public final class UnderlandsSeed {
         }
         params[UnderlandsProgram.P_FLOOR] = layout.floorY();
         params[UnderlandsProgram.P_TOP] = layout.topY();
-        params[UnderlandsProgram.P_INV_HEIGHT] = 1f / layout.underlandsHeight();
+        params[UnderlandsProgram.P_HEIGHT] = layout.underlandsHeight();
         params[UnderlandsProgram.P_SEA] = layout.seaLevel();
         params[UnderlandsProgram.P_ROOF_OCEAN] = layout.roofOcean();
         params[UnderlandsProgram.P_ROOF_LAND] = layout.roofLand();
         params[UnderlandsProgram.P_UPPER] = layout.upperDepth();
         params[UnderlandsProgram.P_INV_UPPER] = 1f / layout.upperDepth();
         params[UnderlandsProgram.P_REACH] = reachSummits ? 1f : 0f;
-        params[UnderlandsProgram.P_INV_MID] = 1f / layout.midSpan();
+        params[UnderlandsProgram.P_TIER_START] = layout.tierStart();
+        params[UnderlandsProgram.P_TIER_SPAN] = layout.tierSpan();
+        params[UnderlandsProgram.P_INV_TIER_SPAN] = 1f / layout.tierSpan();
+        params[UnderlandsProgram.P_HOLLOW_DEPTH] = layout.hollowDepth();
     }
 
     public Map<String, Object> tables() {

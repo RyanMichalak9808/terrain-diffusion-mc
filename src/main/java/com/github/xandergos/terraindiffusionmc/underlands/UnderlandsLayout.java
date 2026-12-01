@@ -6,8 +6,10 @@ package com.github.xandergos.terraindiffusionmc.underlands;
  * <p>Every scale gets a deeper world: {@code min_y = -64 - 80 * (scale - 1)}, so scale 1 keeps the
  * vanilla floor of -64 and scale 6 reaches -464. The underlands (the giant cavern band) sit on a
  * solid floor buffer above {@code min_y} and take about 62% of the depth between the floor and sea
- * level, so their caverns are about 80 blocks tall at scale 1, 230 at scale 4 and 330 at scale 6,
- * with domes up to 25% taller.</p>
+ * level (about 80 blocks at scale 1, 230 at scale 4 and 330 at scale 6); their floor and ceiling
+ * are shaped inside that band. Above it, cave tiers are placed by depth below the local surface
+ * ({@link #tierStart()}, {@link #tierSpan()}), and mountains open into hollows below
+ * {@link #hollowDepth()} of rock.</p>
  */
 public record UnderlandsLayout(int scale, int minY, int seaLevel, int floorY, int topY,
                                int upperDepth, int roofOcean, int roofLand) {
@@ -35,9 +37,19 @@ public record UnderlandsLayout(int scale, int minY, int seaLevel, int floorY, in
         return topY - floorY;
     }
 
-    /** Depth range (below the surface) of the mid tier, used to grow tunnels with depth. */
-    public int midSpan() {
-        return Math.max(32, seaLevel - topY);
+    /** Depth below the surface where small caves start turning into medium ones. */
+    public int tierStart() {
+        return upperDepth + 16;
+    }
+
+    /** Depth over which one cave tier blends into the next (small to medium, medium to large). */
+    public int tierSpan() {
+        return 32 + 12 * scale;
+    }
+
+    /** Rock overhead (below a tall surface) beyond which a mountain's inside opens into underlands. */
+    public int hollowDepth() {
+        return tierStart() + 2 * tierSpan() + 64;
     }
 
     private static volatile UnderlandsLayout current = of(2, minYForScale(2));
