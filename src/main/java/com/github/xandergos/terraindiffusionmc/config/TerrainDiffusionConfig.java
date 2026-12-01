@@ -92,11 +92,19 @@ public final class TerrainDiffusionConfig {
     // ---------------------------------------------------------------------
 
     /**
-     * Whether vanilla's noise caves (cheese, spaghetti, noodle and entrances) are cut by the
+     * Whether the underlands cave field is cut into the terrain by the
      * {@code terrain-diffusion-mc:cave_density} density function.
      */
     public static boolean noiseCavesEnabled() {
         return readBoolean("caves.noise_caves", true);
+    }
+
+    /**
+     * Whether carvers (vanilla worm caves and canyons, and other mods' carvers) run in Terrain
+     * Diffusion worlds at all. Off by default: the underlands field shapes the whole underground.
+     */
+    public static boolean vanillaCarversEnabled() {
+        return readBoolean("caves.vanilla_carvers", false);
     }
 
     /**

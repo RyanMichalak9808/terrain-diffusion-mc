@@ -1,5 +1,6 @@
 package com.github.xandergos.terraindiffusionmc.mixin;
 
+import com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig;
 import com.github.xandergos.terraindiffusionmc.world.ScaledCarvers;
 import com.github.xandergos.terraindiffusionmc.world.TerrainDiffusionBiomeSource;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
@@ -13,7 +14,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * Runs whatever carvers the pack's biomes list, moved up to where the terrain is.
+ * Runs whatever carvers the pack's biomes list, moved up to where the terrain is, or none at all
+ * when {@code caves.vanilla_carvers} is off (the default).
  * Ported from Terrain Diffusion Plus (derekvawdrey/terrain-diffusion-plus, MIT).
  *
  * <p>The biome's carver list is intercepted rather than the carving step itself: a mod that
@@ -28,6 +30,7 @@ public abstract class NoiseBasedChunkGeneratorMixin {
         Iterable<Holder<WorldCarver>> carvers = settings.getCarvers();
         ChunkGenerator self = (ChunkGenerator) (Object) this;
         if (!(self.getBiomeSource() instanceof TerrainDiffusionBiomeSource)) return carvers;
+        if (!TerrainDiffusionConfig.vanillaCarversEnabled()) return java.util.List.of();
         return ScaledCarvers.lift(carvers, WorldScaleManager.getCurrentScale());
     }
 }

@@ -40,6 +40,76 @@ public final class UnderlandsKernelCheck {
         }
     }
 
+    /** Synthetic surface: ocean, plains, hills and one tall mountain along X (no terrain model needed). */
+    static float previewSurface(int x) {
+        double s = 72 + 12 * Math.sin(x / 90.0) + 8 * Math.sin(x / 23.0);
+        if (x < 400) s = 30 + 10 * Math.sin(x / 50.0);
+        else if (x < 480) s = 30 + (s - 30) * (x - 400) / 80.0;
+        double m = Math.max(0, 1 - Math.abs(x - 1900) / 650.0);
+        s += 620 * Math.pow(m, 1.6) + 60 * m * Math.sin(x / 37.0);
+        return (float) Math.floor(s);
+    }
+
+    /**
+     * Writes one vertical slice per scale (2, 4, 6) along X at a fixed Z over a synthetic surface,
+     * one pixel per block: sky, water, stone (grey), cave air (black), underlands band air (dark blue).
+     */
+    static void preview(Path dir) throws Exception {
+        Files.createDirectories(dir);
+        int width = 2800, top = 720;
+        for (int scale : new int[]{2, 4, 6}) {
+            UnderlandsLayout layout = UnderlandsLayout.of(scale, UnderlandsLayout.minYForScale(scale));
+            UnderlandsSeed seed = new UnderlandsSeed(12345L, layout, true);
+            int height = top - layout.minY();
+            int n = width * height;
+            float[] x = new float[n], y = new float[n], z = new float[n], s = new float[n];
+            int i = 0;
+            for (int px = 0; px < width; px++) {
+                float surf = previewSurface(px);
+                for (int py = 0; py < height; py++, i++) {
+                    x[i] = px + 20000;
+                    z[i] = 31000;
+                    y[i] = top - py;
+                    s[i] = surf;
+                }
+            }
+            float[][] out = new float[4][n];
+            int chunk = 65536;
+            for (int a = 0; a < n; a += chunk) {
+                int m = Math.min(chunk, n - a);
+                float[][] part = new float[4][m];
+                UnderlandsBackend.evaluateJava(seed, m, java.util.Arrays.copyOfRange(x, a, a + m), java.util.Arrays.copyOfRange(y, a, a + m),
+                        java.util.Arrays.copyOfRange(z, a, a + m), java.util.Arrays.copyOfRange(s, a, a + m), part);
+                for (int o = 0; o < 4; o++) System.arraycopy(part[o], 0, out[o], a, m);
+            }
+            java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            i = 0;
+            int air = 0, rock = 0;
+            for (int px = 0; px < width; px++) {
+                float surf = previewSurface(px);
+                for (int py = 0; py < height; py++, i++) {
+                    int by = top - py;
+                    int rgb;
+                    if (by > surf) rgb = by <= layout.seaLevel() ? 0x3060C0 : 0xA8CCEE;
+                    else if (by < layout.minY() + 5) rgb = 0x202020;
+                    else if (out[0][i] < 0) {
+                        rgb = by <= layout.topY() ? 0x101838 : 0x0A0A0A;
+                        air++;
+                    } else {
+                        int shade = 0x80 + (by & 1) * 4;
+                        rgb = (shade << 16) | (shade << 8) | shade;
+                        if (out[1][i] > 0.48f && by < surf - 8) rgb = 0xB08040;
+                        rock++;
+                    }
+                    img.setRGB(px, py, rgb);
+                }
+            }
+            Path file = dir.resolve("preview_scale_" + scale + ".png");
+            javax.imageio.ImageIO.write(img, "png", file.toFile());
+            System.out.printf("scale %d: %s (underground air %.1f%%)%n", scale, file, 100.0 * air / (air + rock));
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         int batch = 32768;
         System.out.println("Underlands kernel: " + UnderlandsBackend.PROGRAM.nodes().size() + " nodes, "
@@ -49,6 +119,10 @@ public final class UnderlandsKernelCheck {
             Files.createDirectories(out.toAbsolutePath().getParent());
             Files.write(out, OnnxGraphWriter.write(UnderlandsBackend.PROGRAM, batch));
             System.out.println("Wrote graph to " + out.toAbsolutePath());
+        }
+        if (args.length > 2 && args[1].equals("preview")) {
+            preview(Path.of(args[2]));
+            return;
         }
         if (args.length > 1 && args[1].equals("stats")) {
             stats();

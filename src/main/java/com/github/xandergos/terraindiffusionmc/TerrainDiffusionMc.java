@@ -119,7 +119,7 @@ public class TerrainDiffusionMc implements ModInitializer {
 
     private static int executeExplore(CommandContext<CommandSourceStack> ctx) {
         try {
-            int port = ExplorerServer.startIfNotRunning();
+            int port = ExplorerServer.startIfNotRunning(ctx.getSource().getServer());
             String url = "http://localhost:" + port;
             MutableComponent link = Component.literal(url)
                     .withStyle(s -> s.withClickEvent(new ClickEvent.OpenUrl(URI.create(url)))

@@ -146,14 +146,16 @@ public final class BiomeClassifier {
     }
 
     /**
-     * {@link #classify} on a grid whose pixels are {@code strideBlocks} blocks apart (pixel
-     * {@code (r, c)} sits at block {@code (i0 + r*stride, j0 + c*stride)}). Used by the regional
-     * analysis tool to classify very large areas from the coarse map; worldgen always uses 1.
+     * Same as {@link #classify(float[], float[], int, int, float[], int, int, float)}, but one
+     * pixel spans {@code coordStride} world blocks: pixel (r, c) samples the world-space noise
+     * fields at block (i0 + r * coordStride, j0 + c * coordStride). The terrain explorer uses this
+     * to classify a native-resolution view of a scaled world, so noise-gated rules (provinces,
+     * variants, flower patches) land where they do in game. World generation always uses stride 1.
      */
     public static short[] classify(float[] elev, float[] climate, int i0, int j0,
-                                    float[] elevPadded, int H, int W, float pixelSizeM, int strideBlocks) {
+                                    float[] elevPadded, int H, int W, float pixelSizeM, int coordStride) {
         long tStart = System.nanoTime();
-        final int stride = Math.max(1, strideBlocks);
+        final int stride = Math.max(1, coordStride);
         final float k = noiseCoordinateScale();
         final boolean provinces = TerrainDiffusionConfig.provincesEnabled();
         short[] out = new short[H * W];

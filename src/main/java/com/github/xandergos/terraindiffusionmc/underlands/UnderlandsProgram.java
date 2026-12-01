@@ -15,10 +15,9 @@ import java.util.List;
  * in FP32. All channels are evaluated together as one long vector (one "lane" per channel), which
  * keeps the ONNX graph at a few hundred nodes however many channels there are.</p>
  *
- * <p>Clean-room design. The tier layout (sinkholes and fissures near the surface, widening tunnels
- * and flat-floored chambers in the middle, giant pillared caverns at the bottom, halls inside
- * mountains) takes its inspiration from JJThunder To The Max, but no file or value of that pack is
- * used.</p>
+ * <p>Clean-room design. The cave idea (tiers sized by the rock overhead, two cave styles, solid
+ * regions, hollow mountains) follows JJThunder To The Max, but no file or value of that pack is
+ * used; see {@link #build()}.</p>
  */
 public final class UnderlandsProgram {
     /** X/Z period of the whole field in blocks (256 lattice cells at the lowest frequency 1/256). */
@@ -32,39 +31,57 @@ public final class UnderlandsProgram {
     public static final String[] OUTPUTS = {OUT_CAVE, OUT_LODE, OUT_KIND, OUT_RIVER};
 
     // Parameter slots (float table "params").
-    public static final int P_FLOOR = 0, P_TOP = 1, P_INV_HEIGHT = 2, P_SEA = 3, P_ROOF_OCEAN = 4, P_ROOF_LAND = 5,
-            P_UPPER = 6, P_INV_UPPER = 7, P_REACH = 8, P_INV_MID = 9;
+    public static final int P_FLOOR = 0, P_TOP = 1, P_HEIGHT = 2, P_SEA = 3, P_ROOF_OCEAN = 4, P_ROOF_LAND = 5,
+            P_UPPER = 6, P_INV_UPPER = 7, P_REACH = 8, P_TIER_START = 9, P_TIER_SPAN = 10, P_INV_TIER_SPAN = 11,
+            P_HOLLOW_DEPTH = 12;
     public static final int P_OFFSETS = 16;
-    public static final int PARAM_COUNT = 64;
+    public static final int PARAM_COUNT = 72;
 
-    /** A noise channel: X/Z frequency, Y frequency (0 = 2-D) and whether Y is terraced in 16-block steps. */
-    record Channel(String name, float fxz, float fy, boolean terraced) {
+    /** A noise channel: X/Z frequency and Y frequency (0 = 2-D). */
+    record Channel(String name, float fxz, float fy) {
     }
 
     static final Channel[] CHANNELS = {
-            new Channel("cavern", 1f / 128, 1f / 64, false),   // 0 underlands macro shape
-            new Channel("cavern_detail", 1f / 64, 1f / 32, false), // 1
-            new Channel("dome", 1f / 256, 0f, false),          // 2 dome height / sealed regions (2-D)
-            new Channel("pillar", 1f / 16, 1f / 128, false),   // 3 pillars (+) and shafts (-)
-            new Channel("tunnel_a", 1f / 64, 1f / 64, false),  // 4
-            new Channel("tunnel_b", 1f / 64, 1f / 64, false),  // 5
-            new Channel("chamber", 1f / 64, 1f / 32, false),   // 6
-            new Channel("terrace", 1f / 64, 1f / 32, true),    // 7 flat floors, ledges and mesas
-            new Channel("fissure", 1f / 32, 1f / 128, false),  // 8
-            new Channel("fissure_mask", 1f / 128, 0f, false),  // 9 (2-D)
-            new Channel("mountain", 1f / 64, 1f / 32, false),  // 10 halls inside peaks
-            new Channel("lode", 1f / 128, 1f / 64, false),     // 11 40-80 block deposits
-            new Channel("lode_detail", 1f / 32, 1f / 32, false), // 12
-            new Channel("lode_kind", 1f / 256, 1f / 256, false), // 13
-            new Channel("rough", 1f / 16, 1f / 16, false),     // 14
-            new Channel("river", 1f / 128, 0f, false),         // 15 lava rivers (2-D)
+            new Channel("blob_small", 1f / 32, 1f / 32),     // 0 rounded caverns, one per tier
+            new Channel("blob_medium", 1f / 64, 1f / 64),    // 1
+            new Channel("blob_large", 1f / 128, 1f / 128),   // 2
+            new Channel("layer_small", 1f / 32, 1f / 64),    // 3 breaks up the stacked galleries
+            new Channel("layer_medium", 1f / 64, 1f / 128),  // 4
+            new Channel("layer_large", 1f / 128, 1f / 256),  // 5
+            new Channel("layer_warp", 1f / 256, 0f),         // 6 tilts and bends the rock layers (2-D)
+            new Channel("jagged", 1f / 8, 0f),               // 7 rough, streaked walls (2-D)
+            new Channel("style", 1f / 256, 1f / 256),        // 8 blob caverns vs stacked galleries
+            new Channel("solid", 1f / 256, 1f / 128),        // 9 regions with no caves at all
+            new Channel("hollow", 1f / 128, 1f / 64),        // 10 underlands arches, islands, overhangs
+            new Channel("lode", 1f / 128, 1f / 64),          // 11 40-80 block deposits
+            new Channel("lode_detail", 1f / 32, 1f / 32),    // 12
+            new Channel("lode_kind", 1f / 256, 1f / 256),    // 13
+            new Channel("hollow_detail", 1f / 32, 1f / 32),  // 14
+            new Channel("river", 1f / 128, 0f),              // 15 lava rivers (2-D)
+            new Channel("floor", 1f / 128, 0f),              // 16 underlands floor relief (2-D)
     };
 
     public static final int CHANNEL_COUNT = CHANNELS.length;
 
+    /** Vertical period of the stacked gallery layers, in blocks, per tier. */
+    static final float[] LAYER_PERIOD = {24f, 48f, 96f};
+
     private UnderlandsProgram() {
     }
 
+    /**
+     * Builds the field.
+     *
+     * <p>The idea, after JJThunder To The Max (studied, nothing copied): caves are sized by how much
+     * rock is above them, not by absolute height. Just below the surface there are none; deeper they
+     * grow from small to medium to large (each tier is the same pattern at twice the scale, blended
+     * smoothly), and under enough rock they open into the underlands. In every tier a slow noise
+     * picks one of two styles: rounded caverns from a single smooth noise, or stacked horizontal
+     * galleries from a wave in height that a gentle 2-D noise bends and a fine 2-D noise roughens.
+     * Another slow noise leaves whole regions solid, so cave systems come in clusters. The
+     * underlands are the band at the bottom of the world plus the hollow interiors of tall
+     * mountains; their floors follow the surface above them.</p>
+     */
     public static KernelProgram build() {
         KernelProgram b = new KernelProgram();
         V x = b.input(IN_X);
@@ -79,7 +96,6 @@ public final class UnderlandsProgram {
 
         // ---- lanes: one coordinate triple per channel ----
         List<V> pxs = new ArrayList<>(), pys = new ArrayList<>(), pzs = new ArrayList<>();
-        V terracedY = b.mul(b.floor(b.mul(y, 1f / 16)), 16f);
         for (int c = 0; c < CHANNELS.length; c++) {
             Channel ch = CHANNELS[c];
             V ox = param(b, params, P_OFFSETS + 3 * c);
@@ -87,64 +103,65 @@ public final class UnderlandsProgram {
             V oz = param(b, params, P_OFFSETS + 3 * c + 2);
             pxs.add(b.add(b.mul(x, ch.fxz()), ox));
             pzs.add(b.add(b.mul(z, ch.fxz()), oz));
-            V yy = ch.terraced() ? terracedY : y;
-            pys.add(b.add(b.mul(yy, ch.fy()), oy));
+            pys.add(b.add(b.mul(y, ch.fy()), oy));
         }
         V noise = perlin(b, b.concat(pxs), b.concat(pys), b.concat(pzs), perm, gx, gy, gz);
         V[] n = new V[CHANNELS.length];
         for (int c = 0; c < n.length; c++) n[c] = b.slice(noise, c);
 
         V floorY = param(b, params, P_FLOOR);
-        V invHeight = param(b, params, P_INV_HEIGHT);
+        V topY = param(b, params, P_TOP);
+        V height = param(b, params, P_HEIGHT);
         V sea = param(b, params, P_SEA);
         V roofOcean = param(b, params, P_ROOF_OCEAN);
         V roofLand = param(b, params, P_ROOF_LAND);
         V upper = param(b, params, P_UPPER);
         V invUpper = param(b, params, P_INV_UPPER);
         V reach = param(b, params, P_REACH);
-        V invMid = param(b, params, P_INV_MID);
+        V tierStart = param(b, params, P_TIER_START);
+        V tierSpan = param(b, params, P_TIER_SPAN);
+        V invTierSpan = param(b, params, P_INV_TIER_SPAN);
+        V hollowDepth = param(b, params, P_HOLLOW_DEPTH);
 
         V depth = b.sub(surf, y);
 
-        // ---- underlands: a parabolic envelope between the floor and a domed ceiling ----
-        V domeFactor = b.sub(1f, b.mul(n[2], 0.2f));
-        V u = b.mul(b.mul(b.sub(y, floorY), invHeight), domeFactor);
-        V t2 = b.sub(b.mul(u, 2f), 1f);
-        V envelope = b.sub(1f, b.mul(t2, t2));
-        V open = b.min(b.mul(envelope, 1.6f), 1f);
-        V cav = b.add(b.add(b.mul(n[0], 0.75f), b.mul(n[1], 0.25f)), b.mul(n[14], 0.08f));
-        V under = b.add(b.add(b.sub(0.55f, b.mul(open, 0.75f)), b.mul(cav, 0.7f)), b.mul(n[7], 0.12f));
-        V sealed = b.mul(b.max(b.sub(b.mul(n[2], -1f), 0.35f), 0f), 2f);
-        under = b.add(under, sealed);
-        V pillars = b.mul(b.sub(n[3], 0.45f), 3f);
-        under = b.max(under, pillars);
+        // ---- cave tiers: blob or gallery style, small -> medium -> large with depth ----
+        V style = smooth(b, b.clamp01(b.add(b.mul(n[8], 4f), 0.5f)));
+        V layerY = b.add(y, b.mul(n[6], 32f));
+        V[] tier = new V[3];
+        for (int t = 0; t < 3; t++) {
+            V blob = b.mul(b.add(n[t], 0.12f), 3f);
+            V phase = b.mul(layerY, 1f / LAYER_PERIOD[t]);
+            V frac = b.sub(phase, b.floor(phase));
+            V tri = b.abs(b.sub(b.mul(frac, 2f), 1f));
+            V wave = b.sub(b.mul(smooth(b, tri), 2f), 1f);
+            V layers = b.add(b.add(b.add(b.mul(wave, 0.8f), b.mul(n[3 + t], 1.6f)), b.mul(n[7], 0.3f)), 0.1f);
+            tier[t] = b.lerp(style, blob, layers);
+        }
+        V w1 = smooth(b, b.clamp01(b.mul(b.sub(depth, tierStart), invTierSpan)));
+        V w2 = smooth(b, b.clamp01(b.mul(b.sub(b.sub(depth, tierStart), tierSpan), invTierSpan)));
+        V caves = b.lerp(w2, b.lerp(w1, tier[0], tier[1]), tier[2]);
+        V active = smooth(b, b.clamp01(b.mul(b.add(n[9], 0.2f), 5f)));
+        caves = b.lerp(active, b.c(0.6f), caves);
 
-        // ---- mid tier: tunnels that widen with depth, flat-floored chambers ----
-        V depthFrac = b.clamp01(b.mul(depth, invMid));
-        V radius = b.add(b.mul(depthFrac, 0.05f), 0.045f);
-        V tunnels = b.mul(b.sub(b.max(b.abs(n[4]), b.abs(n[5])), radius), 6f);
-        V chambers = b.mul(b.sub(0.6f, b.add(b.mul(n[6], 0.5f), b.mul(n[7], 0.5f))), 3f);
-        V nearSurface = b.mul(b.mul(b.max(b.sub(upper, depth), 0f), invUpper), 1.5f);
-        V mid = b.add(b.min(tunnels, chambers), nearSurface);
+        // ---- underlands: band at the bottom and hollow mountains, floors follow the surface ----
+        V relief = b.add(b.mul(n[10], 1.1f), b.mul(n[14], 0.3f));
+        V above = b.sub(surf, sea);
+        V echo = b.mul(above, 0.1f);
+        echo = b.max(b.min(echo, b.mul(height, 0.2f)), b.mul(height, -0.08f));
+        V bandFloor = b.add(b.add(floorY, b.mul(height, 0.2f)), b.add(echo, b.mul(b.mul(n[16], height), 0.12f)));
+        V bandCeiling = b.add(b.sub(topY, b.mul(height, 0.08f)), b.mul(b.mul(n[6], height), 0.3f));
+        V bandOpen = b.max(b.mul(b.sub(bandFloor, y), 1f / 24), b.mul(b.sub(y, bandCeiling), 1f / 24));
+        V band = b.add(b.max(bandOpen, b.c(-0.45f)), relief);
+        V bandW = smooth(b, b.clamp01(b.mul(b.sub(b.add(bandCeiling, 32f), y), 1f / 48)));
+        V hollowFloor = b.add(b.add(sea, b.mul(b.sub(above, hollowDepth), 0.35f)), b.mul(n[16], 24f));
+        V hollow = b.add(b.max(b.mul(b.sub(hollowFloor, y), 1f / 24), b.c(-0.45f)), relief);
+        V hollowW = b.mul(smooth(b, b.clamp01(b.mul(b.sub(depth, hollowDepth), 1f / 64))), reach);
+        V cave = b.min(b.lerp(bandW, caves, band), b.lerp(hollowW, caves, hollow));
 
-        // ---- upper tier: narrow fissures and vertical sinkholes reaching the surface ----
-        V fissureWidth = b.mul(b.sub(1f, b.clamp01(b.mul(b.mul(depth, invUpper), 0.5f))), 0.05f);
-        V fissureMask = b.mul(b.max(b.sub(0.3f, n[9]), 0f), 6f);
-        V fissures = b.add(b.mul(b.sub(b.abs(n[8]), fissureWidth), 10f), fissureMask);
-        V shaftMask = b.mul(b.max(b.sub(0.1f, n[9]), 0f), 6f);
-        V shafts = b.add(b.mul(b.add(n[3], 0.62f), 6f), shaftMask);
-
-        // ---- mountain interiors above sea level: passes and hollow halls ----
-        V inside = b.clamp01(b.mul(b.sub(depth, 12f), 1f / 48));
-        V mountain = b.mul(b.sub(b.add(n[10], 0.34f), b.mul(inside, 0.25f)), 2.5f);
-        mountain = b.add(mountain, b.mul(b.max(b.sub(b.add(sea, 8f), y), 0f), 0.25f));
-        mountain = b.add(mountain, b.mul(b.sub(1f, reach), 10f));
-
-        // ---- combine and protect ----
-        V core = b.min(b.min(under, mid), mountain);
-        core = b.max(core, b.mul(b.sub(roofLand, depth), 0.5f));
-        V entrances = b.min(fissures, shafts);
-        V cave = b.min(core, entrances);
+        // ---- protect the surface, the sea floor and the bedrock floor ----
+        cave = b.max(cave, b.mul(b.mul(b.sub(upper, depth), invUpper), 1.2f));
+        cave = b.max(cave, b.mul(b.sub(roofLand, depth), 0.5f));
         V underWater = b.less(surf, sea);
         cave = b.max(cave, b.where(underWater, b.mul(b.sub(roofOcean, depth), 0.5f), b.c(-10f)));
         cave = b.max(cave, b.mul(b.sub(floorY, y), 0.25f));
@@ -155,6 +172,11 @@ public final class UnderlandsProgram {
         b.output(OUT_KIND, b.snap(n[13], SNAP));
         b.output(OUT_RIVER, b.snap(n[15], SNAP));
         return b;
+    }
+
+    /** Smoothstep 3t^2 - 2t^3 as t*t*(3-2t), for t already in [0, 1]. */
+    private static V smooth(KernelProgram b, V t) {
+        return b.mul(b.mul(t, t), b.sub(3f, b.mul(t, 2f)));
     }
 
     private static V param(KernelProgram b, V params, int index) {
