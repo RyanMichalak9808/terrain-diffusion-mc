@@ -81,6 +81,25 @@ The cave layout is a clean-room design inspired by the look of JJThunder To The 
   `/td-traveltest` (dirt path and minecart self-tests).
 - Pair it with **Vast Structures 1.0.5** from td-vanilla-structures for vanilla structures tuned to this terrain.
 
+## TwinScroll and Turbine (3.4.0)
+
+TTD's own GPU models live under one engine, **TwinScroll**, separate from the three terrain diffusion models. TwinScroll places each of its models on the GPU (device, CUDA memory arena growth, DirectML fallback) with the `twinscroll.*` settings, on the same pinned ONNX Runtime 1.18 / cuDNN 8.9.7 stack. It has two channels:
+
+- **Turbine** (`turbine_v1.onnx`): the cave and ore motherlode graph from 3.1.0, renamed. Settings are `twinscroll.turbine.backend`, `.gpu_batch`, `.batch_window_us` and `.gpu_min_points`. The old `underlands.*` names still work in existing config files.
+- **Overboost** (`overboost_v1.onnx`): reserved for the mega-structure model. Nothing is loaded for it yet.
+
+## Distant Horizons (optional, 3.3.0)
+
+With [Distant Horizons](https://modrinth.com/mod/distanthorizons) 3.3.x installed, far-away LODs are built straight from the terrain model instead of by generating real chunks: stone, a biome surface layer, sea water (ice on frozen water) and air. DH is never required: without it TTD runs exactly as before.
+
+- `distant_horizons.enabled=true` (default). Set it to `false` and TTD registers nothing with DH and starts no LOD threads, so DH generates LODs its own (much slower) way.
+- `distant_horizons.threads=2`: the most background threads building LODs at once. Each can hold one terrain tile in the inference queue, so a small number leaves the GPU to the chunks around players.
+- Works on dedicated servers (DH sends the LODs to DH clients; vanilla clients are unaffected) and in single player. On a server, `/dh pregen start minecraft:overworld <x> <z> <radius>` builds LODs ahead of time.
+- `/td-status` shows the bridge state and how many LODs were built.
+- Distant terrain only: caves, structures, trees and flowers are not in the LODs.
+
+The bridge is ported from [Terrain Diffusion Horizons](https://github.com/LMaxRouterCN/terrain-diffusion-horizons) by LMaxRouterCN (MPL-2.0). The ported files in `compat/dh/` keep the MPL-2.0 license; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## Supported Minecraft versions
 
 The `master` branch of this fork targets **Minecraft 26.3** (Fabric loader 0.20.1+, Fabric API 0.167.0+26.3) and needs **Java 25**.
@@ -167,6 +186,15 @@ caves.lift_carvers=true
 caves.density_compensation=true
 # Run every carver band whose authored top is above sea level to the top of the world.
 caves.reach_summits=true
+
+# Distant Horizons bridge (only does anything when Distant Horizons is installed).
+distant_horizons.enabled=true
+distant_horizons.threads=2
+
+# TwinScroll (TTD's own GPU models) and its Turbine channel (caves and ores).
+twinscroll.device_id=0
+twinscroll.arena_extend_strategy=kSameAsRequested
+twinscroll.turbine.backend=auto
 ```
 
 ### Per-world settings

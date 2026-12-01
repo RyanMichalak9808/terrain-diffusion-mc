@@ -12,10 +12,11 @@ import java.util.Random;
 import java.util.Comparator;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.PriorityBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -66,12 +67,59 @@ public final class LocalTerrainProvider {
     private static final Map<CacheKey, CacheEntry> CACHE = new ConcurrentHashMap<>();
     private static final AtomicLong CACHE_CLOCK = new AtomicLong();
     private static final Map<CacheKey, Future<HeightmapData>> PENDING = new ConcurrentHashMap<>();
-    /** Single thread for pipeline.get() so MemoryTileStore is not accessed concurrently. */
-    private static final ExecutorService INFERENCE_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+    /**
+     * Single thread for pipeline.get() so MemoryTileStore is not accessed concurrently. Its queue is
+     * ordered by priority, then arrival: tiles for real chunks, searches and the explorer always run
+     * before background work such as Distant Horizons LODs (see {@link #lowPriority}).
+     */
+    private static final ThreadPoolExecutor INFERENCE_EXECUTOR = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+            new PriorityBlockingQueue<>(), r -> {
         Thread t = new Thread(r, "terrain-diffusion-inference");
         t.setDaemon(true);
         return t;
     });
+    private static final AtomicLong INFERENCE_SEQUENCE = new AtomicLong();
+    private static final ThreadLocal<int[]> LOW_PRIORITY_DEPTH = ThreadLocal.withInitial(() -> new int[1]);
+    /** Pending tiles that were queued at low priority, so a real chunk asking for one can promote it. */
+    private static final Map<CacheKey, Boolean> PENDING_LOW = new ConcurrentHashMap<>();
+
+    /** Queue entry: higher priority first, then first come first served. */
+    private record InferenceJob(Runnable task, int priority, long sequence) implements Runnable, Comparable<InferenceJob> {
+        @Override
+        public void run() {
+            task.run();
+        }
+
+        @Override
+        public int compareTo(InferenceJob o) {
+            return priority != o.priority ? Integer.compare(o.priority, priority) : Long.compare(sequence, o.sequence);
+        }
+    }
+
+    private static final int PRIORITY_NORMAL = 1;
+    private static final int PRIORITY_LOW = 0;
+
+    private static void enqueue(Runnable task, int priority) {
+        INFERENCE_EXECUTOR.execute(new InferenceJob(task, priority, INFERENCE_SEQUENCE.incrementAndGet()));
+    }
+
+    /**
+     * Runs {@code work} on the calling thread with any terrain tiles it needs queued behind every
+     * normal request, so background work (Distant Horizons LODs) never delays chunk generation.
+     */
+    public static <T> T lowPriority(java.util.function.Supplier<T> work) {
+        int[] depth = LOW_PRIORITY_DEPTH.get();
+        depth[0]++;
+        try {
+            return work.get();
+        } finally {
+            depth[0]--;
+        }
+    }
+
+    private static boolean isLowPriority() {
+        return LOW_PRIORITY_DEPTH.get()[0] > 0;
+    }
 
     private static volatile LocalTerrainProvider INSTANCE;
     private static long instanceSeed;
@@ -109,6 +157,7 @@ public final class LocalTerrainProvider {
                 instanceSeed = seed;
                 CACHE.clear();
                 PENDING.clear();
+                PENDING_LOW.clear();
                 synchronized (APPROXIMATE_CACHE) {
                     APPROXIMATE_CACHE.clear();
                 }
@@ -144,6 +193,7 @@ public final class LocalTerrainProvider {
     public static void clearCache() {
         CACHE.clear();
         PENDING.clear();
+        PENDING_LOW.clear();
         synchronized (APPROXIMATE_CACHE) {
             APPROXIMATE_CACHE.clear();
         }
@@ -326,6 +376,7 @@ public final class LocalTerrainProvider {
             instanceSeed = newSeed;
             CACHE.clear();
             PENDING.clear();
+            PENDING_LOW.clear();
             return null;
         });
     }
@@ -338,7 +389,9 @@ public final class LocalTerrainProvider {
     }
 
     private static <T> T submitToInferenceThread(Callable<T> task) throws Exception {
-        return INFERENCE_EXECUTOR.submit(task).get();
+        FutureTask<T> future = new FutureTask<>(task);
+        enqueue(future, isLowPriority() ? PRIORITY_LOW : PRIORITY_NORMAL);
+        return future.get();
     }
 
     /**
@@ -384,22 +437,31 @@ public final class LocalTerrainProvider {
             CACHE.put(key, new CacheEntry(data, new AtomicLong(CACHE_CLOCK.incrementAndGet())));
             evictLruTo(MAX_CACHE_SIZE);
             PENDING.remove(key);
+            PENDING_LOW.remove(key);
             return data;
         });
         Future<HeightmapData> existing = PENDING.putIfAbsent(key, task);
         FutureTask<HeightmapData> toRun = (existing == null) ? task : (FutureTask<HeightmapData>) existing;
+        boolean low = isLowPriority();
         if (existing == null) {
             int regionWidth = j2 - j1;
             int regionHeight = i2 - i1;
             LOG.info(
-                    "Terrain Diffusion ({}) uncached region requested: ({}, {})-({}, {}) size {}x{}",
-                    OnnxModel.getResolvedInferenceProvider(), j1, i1, j2, i2, regionWidth, regionHeight);
-            INFERENCE_EXECUTOR.submit(toRun);
+                    "Terrain Diffusion ({}) uncached region requested: ({}, {})-({}, {}) size {}x{}{}",
+                    OnnxModel.getResolvedInferenceProvider(), j1, i1, j2, i2, regionWidth, regionHeight,
+                    low ? " (background)" : "");
+            if (low) PENDING_LOW.put(key, Boolean.TRUE);
+            enqueue(toRun, low ? PRIORITY_LOW : PRIORITY_NORMAL);
+        } else if (!low && PENDING_LOW.remove(key) != null) {
+            // A real chunk needs a tile that background work queued: queue it again at normal
+            // priority. FutureTask runs once, so whichever copy comes second does nothing.
+            enqueue(toRun, PRIORITY_NORMAL);
         }
         try {
             return toRun.get();
         } catch (Exception e) {
             PENDING.remove(key);
+            PENDING_LOW.remove(key);
             throw new RuntimeException("Terrain tile failed: " + key, e);
         }
     }

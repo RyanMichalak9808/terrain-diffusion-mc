@@ -31,5 +31,8 @@
     "fabricloader": ">=${loader_version}",
     "fabric-api": "*",
     "minecraft": "${minecraft_dependency}"
+  },
+  "suggests": {
+    "distanthorizons": ">=3.3.0"
   }
 }

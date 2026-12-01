@@ -59,6 +59,7 @@ public class TerrainDiffusionMc implements ModInitializer {
 
         ModelAssetManager.ensureAssetsReady();
         PipelineModels.load();
+        com.github.xandergos.terraindiffusionmc.compat.dh.DistantHorizonsBridge.init();
 
         com.github.xandergos.terraindiffusionmc.travel.TravelBoosts.register();
         ServerLifecycleEvents.SERVER_STARTING.register(server -> LocalTerrainProvider.clearCache());
@@ -111,7 +112,8 @@ public class TerrainDiffusionMc implements ModInitializer {
                 + ", surface cap Y=" + com.github.xandergos.terraindiffusionmc.world.TerrainColumns.MAX_SURFACE_Y
                 + ", scale=" + WorldScaleManager.getCurrentScale()
                 + ", spawn=" + ctx.getSource().getServer().overworld().getLevelData().getRespawnData().pos().toShortString()
-                + ", " + com.github.xandergos.terraindiffusionmc.twinscroll.TwinScroll.status();
+                + ", " + com.github.xandergos.terraindiffusionmc.twinscroll.TwinScroll.status()
+                + ", " + com.github.xandergos.terraindiffusionmc.compat.dh.DistantHorizonsBridge.status();
         ctx.getSource().sendSuccess(() -> Component.literal(text), false);
         return 1;
     }

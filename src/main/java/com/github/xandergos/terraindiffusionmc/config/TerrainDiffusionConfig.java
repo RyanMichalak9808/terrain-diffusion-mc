@@ -135,6 +135,24 @@ public final class TerrainDiffusionConfig {
     }
 
     // ---------------------------------------------------------------------
+    // Distant Horizons bridge (optional, ported from Terrain Diffusion Horizons, MPL-2.0)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Whether TTD terrain feeds Distant Horizons LODs when DH is installed. Off: no DH hooks are
+     * registered and no LOD thread is ever created. Needs a restart to change.
+     */
+    public static boolean distantHorizonsEnabled() {
+        return readBoolean("distant_horizons.enabled", true);
+    }
+
+    /** Cap on background threads building DH LODs from TTD terrain (1 to logical CPUs minus one). */
+    public static int distantHorizonsThreads() {
+        int max = Math.max(1, Runtime.getRuntime().availableProcessors() - 1);
+        return Math.max(1, Math.min(max, readInt("distant_horizons.threads", 2)));
+    }
+
+    // ---------------------------------------------------------------------
     // TwinScroll: custom TTD ONNX models (Turbine now, Overboost in Phase 4)
     // ---------------------------------------------------------------------
 
