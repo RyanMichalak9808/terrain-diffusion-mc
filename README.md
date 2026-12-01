@@ -116,7 +116,7 @@ With [Distant Horizons](https://modrinth.com/mod/distanthorizons) 3.3.x installe
 
 The bridge is ported from [Terrain Diffusion Horizons](https://github.com/LMaxRouterCN/terrain-diffusion-horizons) by LMaxRouterCN (MPL-2.0). The ported files in `compat/dh/` keep the MPL-2.0 license; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Voxy (optional, 3.6.0)
+## Voxy (optional, 3.5.2)
 
 With [Voxy](https://modrinth.com/mod/voxy) 0.2.20+ installed, TTD fills Voxy's far LODs straight from the terrain model, ring by ring around each player, so distant mountains and coastlines show up without flying there or pregenerating chunks. Each LOD is the land shape and surface only: stone, a biome surface layer, sea water (ice on frozen water). Caves, trees, Overboost structures and trails are not in it, and no Turbine or Overboost work is done for it.
 

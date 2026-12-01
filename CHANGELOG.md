@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.6.0 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.5.2 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -15,7 +15,7 @@ In `releases/3.5.1/` on master. Each jar is split into parts because of GitHub's
 - Windows: run `get-3.5.1-cuda-jar.bat` (NVIDIA) or `get-3.5.1-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
 - Linux/macOS: `join-3.5.1-jars.sh`, then check the jar against `SHA256SUMS-3.5.1.txt`.
 
-## 3.6.0: Voxy support
+## 3.5.2: Voxy support
 - Optional bridge: with Voxy installed in single player (or as a LAN host), TTD fills Voxy's far LODs straight from the terrain model around each player, out to 128 chunks by default. Surface only (no caves, trees or structures); chunks Voxy already holds are never overwritten, and real chunks replace the LODs as you get close.
 - Voxy is client-only, so a dedicated server cannot feed it (vanilla clients are unaffected).
 - Settings: `voxy.enabled`, `voxy.threads`, `voxy.radius`. Commands: `/td-voxy status | replan | render`.
