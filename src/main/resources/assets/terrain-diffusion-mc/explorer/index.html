@@ -245,7 +245,7 @@
     bottom: 16px;
     z-index: 20;
     width: 250px;
-    max-height: calc(100% - 32px);
+    max-height: min(48%, 440px);
     display: flex;
     flex-direction: column;
     background: rgba(15, 17, 27, 0.94);
@@ -266,9 +266,10 @@
   .legend-sub { color: var(--muted); font-size: 11px; margin-bottom: 6px; }
   .legend-item { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 4px; font-size: 12px; }
   .legend-item.hot { background: var(--accent-dim); }
+  .legend-more { margin-top: 6px; width: 100%; font-size: 11px; }
   .legend-item .pct { margin-left: auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
   .swatch { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.25); }
-  .gradient-wrap { display: flex; gap: 10px; height: 190px; }
+  .gradient-wrap { display: flex; gap: 10px; height: 190px; margin: 10px 0 8px; }
   .gradient-bar { width: 18px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.2); }
   .gradient-ticks { position: relative; flex: 1; font-size: 11px; }
   .gradient-ticks span { position: absolute; left: 0; transform: translateY(50%); white-space: nowrap; color: var(--text); }
@@ -477,6 +478,7 @@
     detailPanJ: 0,
     pin: null,                // {x, z, info}
     hoverBiome: null,
+    legendAll: false,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -584,13 +586,20 @@
       const items = [...counts.entries()].sort((a, b) => b[1] - a[1]);
       if (!items.length) { legendBody.innerHTML = '<div class="legend-sub">Loading…</div>'; return; }
       let html = '<div class="legend-sub">Colours match the biome you will find in game. Share is of the overview.</div>';
-      for (const [idx, n] of items) {
+      const LIMIT = 10;
+      const shown = state.legendAll ? items : items.slice(0, LIMIT);
+      for (const [idx, n] of shown) {
         const info = biomeInfo(idx);
         const pct = total ? (n / total * 100) : 0;
         const pctText = n === 0 ? 'close-up' : pct < 1 ? '<1%' : `${Math.round(pct)}%`;
         html += `<div class="legend-item${idx === state.hoverBiome ? ' hot' : ''}" data-biome="${idx}">${swatch(info.color)}<span>${esc(info.name)}</span><span class="pct">${pctText}</span></div>`;
       }
+      if (items.length > LIMIT) {
+        html += `<button class="legend-more" id="legend-more">${state.legendAll ? 'Show fewer' : `Show all ${items.length} biomes`}</button>`;
+      }
       legendBody.innerHTML = html;
+      const more = document.getElementById('legend-more');
+      if (more) more.addEventListener('click', () => { state.legendAll = !state.legendAll; renderLegend(); });
       return;
     }
     const lg = state.status && state.status.legends && state.status.legends[state.layer];
