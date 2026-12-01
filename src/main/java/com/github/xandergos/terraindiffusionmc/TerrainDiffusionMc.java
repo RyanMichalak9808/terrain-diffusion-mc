@@ -55,7 +55,9 @@ public class TerrainDiffusionMc implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> LocalTerrainProvider.clearCache());
 
         ServerLevelEvents.LOAD.register((server, world) -> {
-            if (world.dimension() == Level.OVERWORLD) {
+            // equals, not ==: on 26.3 the loaded level's key is not the same instance as
+            // Level.OVERWORLD, so a reference check never matched and every world kept seed 0.
+            if (world.dimension().equals(Level.OVERWORLD)) {
                 WorldScaleManager.initializeForWorld(world);
                 LocalTerrainProvider.init(world.getSeed());
                 ScaledCarvers.bindWorld(world);
@@ -83,7 +85,7 @@ public class TerrainDiffusionMc implements ModInitializer {
 
     private static int executeExplore(CommandContext<CommandSourceStack> ctx) {
         try {
-            int port = ExplorerServer.startIfNotRunning();
+            int port = ExplorerServer.startIfNotRunning(ctx.getSource().getServer());
             String url = "http://localhost:" + port;
             MutableComponent link = Component.literal(url)
                     .withStyle(s -> s.withClickEvent(new ClickEvent.OpenUrl(URI.create(url)))

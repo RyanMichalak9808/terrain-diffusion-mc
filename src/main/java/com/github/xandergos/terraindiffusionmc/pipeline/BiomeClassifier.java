@@ -136,6 +136,18 @@ public final class BiomeClassifier {
      */
     public static short[] classify(float[] elev, float[] climate, int i0, int j0,
                                     float[] elevPadded, int H, int W, float pixelSizeM) {
+        return classify(elev, climate, i0, j0, elevPadded, H, W, pixelSizeM, 1);
+    }
+
+    /**
+     * Same as {@link #classify(float[], float[], int, int, float[], int, int, float)}, but one
+     * pixel spans {@code coordStride} world blocks: pixel (r, c) samples the world-space noise
+     * fields at block (i0 + r * coordStride, j0 + c * coordStride). The terrain explorer uses this
+     * to classify a native-resolution view of a scaled world, so noise-gated rules (provinces,
+     * variants, flower patches) land where they do in game. World generation always uses stride 1.
+     */
+    public static short[] classify(float[] elev, float[] climate, int i0, int j0,
+                                    float[] elevPadded, int H, int W, float pixelSizeM, int coordStride) {
         long tStart = System.nanoTime();
         short[] out = new short[H * W];
         short defaultBiome = REGISTRY.defaultBiomeIndex();
@@ -161,7 +173,7 @@ public final class BiomeClassifier {
                 // Noise is sampled here rather than into ten full-region arrays first: the values
                 // are consumed immediately by this pixel's rules, so keeping them in registers
                 // avoids writing and re-reading tens of megabytes per tile.
-                float nx = j0 + c, ny = i0 + r;
+                float nx = j0 + c * coordStride, ny = i0 + r * coordStride;
                 float tnc = TEMP_NOISE.GetNoise(nx, ny);
                 float tnf = TEMP_NOISE_FINE.GetNoise(nx, ny);
                 float tempNoise = 0.4f * tnc + 0.2f * tnf;
