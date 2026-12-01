@@ -67,7 +67,7 @@ public final class OnnxGraphWriter {
             graph.message(1, node("Identity", outNames.get(i), new String[]{name(nodes.get(outIds.get(i)))}));
             graph.message(12, valueInfo(outNames.get(i), FLOAT, batch));
         }
-        graph.string(2, "ttd_underlands_field");
+        graph.string(2, Turbine.GRAPH_NAME);
 
         Proto model = new Proto();
         model.varint(1, IR_VERSION);

@@ -26,7 +26,7 @@ public final class UnderlandsKernelCheck {
                 y[i] = r.nextInt(layout.minY(), 60);
             }
             float[][] out = new float[4][n];
-            UnderlandsBackend.evaluateJava(seed, n, x, y, z, s, out);
+            Turbine.evaluateJava(seed, n, x, y, z, s, out);
             float[] lode = out[1].clone();
             java.util.Arrays.sort(lode);
             int ul = 0, ulAir = 0, mid = 0, midAir = 0;
@@ -78,7 +78,7 @@ public final class UnderlandsKernelCheck {
             for (int a = 0; a < n; a += chunk) {
                 int m = Math.min(chunk, n - a);
                 float[][] part = new float[4][m];
-                UnderlandsBackend.evaluateJava(seed, m, java.util.Arrays.copyOfRange(x, a, a + m), java.util.Arrays.copyOfRange(y, a, a + m),
+                Turbine.evaluateJava(seed, m, java.util.Arrays.copyOfRange(x, a, a + m), java.util.Arrays.copyOfRange(y, a, a + m),
                         java.util.Arrays.copyOfRange(z, a, a + m), java.util.Arrays.copyOfRange(s, a, a + m), part);
                 for (int o = 0; o < 4; o++) System.arraycopy(part[o], 0, out[o], a, m);
             }
@@ -112,12 +112,12 @@ public final class UnderlandsKernelCheck {
 
     public static void main(String[] args) throws Exception {
         int batch = 32768;
-        System.out.println("Underlands kernel: " + UnderlandsBackend.PROGRAM.nodes().size() + " nodes, "
+        System.out.println("Underlands kernel: " + Turbine.PROGRAM.nodes().size() + " nodes, "
                 + UnderlandsProgram.CHANNEL_COUNT + " noise channels");
         if (args.length > 0) {
             Path out = Path.of(args[0]);
             Files.createDirectories(out.toAbsolutePath().getParent());
-            Files.write(out, OnnxGraphWriter.write(UnderlandsBackend.PROGRAM, batch));
+            Files.write(out, OnnxGraphWriter.write(Turbine.PROGRAM, batch));  // conventionally named turbine_v1.onnx
             System.out.println("Wrote graph to " + out.toAbsolutePath());
         }
         if (args.length > 2 && args[1].equals("preview")) {
@@ -133,13 +133,13 @@ public final class UnderlandsKernelCheck {
             UnderlandsLayout layout = UnderlandsLayout.of(scale, UnderlandsLayout.minYForScale(scale));
             for (long worldSeed : new long[]{0L, 123456789L, -42L}) {
                 UnderlandsSeed seed = new UnderlandsSeed(worldSeed, layout, true);
-                try (UnderlandsBackend.OnnxRunner runner = new UnderlandsBackend.OnnxRunner(seed, batch, 0, false)) {
-                    float[][] p = UnderlandsBackend.probe(layout, batch, worldSeed * 31 + scale);
+                try (Turbine.OnnxRunner runner = new Turbine.OnnxRunner(seed, batch, 0, false)) {
+                    float[][] p = Turbine.probe(layout, batch, worldSeed * 31 + scale);
                     long t0 = System.nanoTime();
                     float[][] onnx = runner.runBatch(p[0], p[1], p[2], p[3]);
                     long t1 = System.nanoTime();
                     float[][] java = new float[UnderlandsProgram.OUTPUTS.length][batch];
-                    UnderlandsBackend.evaluateJava(seed, batch, p[0], p[1], p[2], p[3], java);
+                    Turbine.evaluateJava(seed, batch, p[0], p[1], p[2], p[3], java);
                     long t2 = System.nanoTime();
                     int mismatches = 0;
                     float maxDiff = 0;

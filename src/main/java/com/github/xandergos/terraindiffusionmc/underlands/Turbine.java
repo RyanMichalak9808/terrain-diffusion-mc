@@ -4,7 +4,7 @@ import ai.onnxruntime.OnnxTensor;
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
-import ai.onnxruntime.providers.OrtCUDAProviderOptions;
+import com.github.xandergos.terraindiffusionmc.twinscroll.TwinScroll;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,7 +21,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Evaluates the underlands field for batches of points, on the GPU when possible.
+ * Turbine ({@code turbine_v1.onnx}): the TwinScroll channel that evaluates the underlands field
+ * (3D cave density and ore motherlode noise) for batches of points, on the GPU when possible.
+ * Formerly {@code UnderlandsBackend}; configured by the {@code twinscroll.turbine.*} keys, with the
+ * old {@code underlands.*} keys still honoured.
  *
  * <p>Two paths compute the same {@link UnderlandsProgram}:</p>
  * <ul>
@@ -39,8 +42,14 @@ import java.util.concurrent.atomic.AtomicLong;
  * and requires every value to match exactly; if anything differs the whole world uses Java, so a
  * world never mixes chunks from two paths that disagree.</p>
  */
-public final class UnderlandsBackend {
-    private static final Logger LOG = LoggerFactory.getLogger(UnderlandsBackend.class);
+public final class Turbine {
+    private static final Logger LOG = LoggerFactory.getLogger(Turbine.class);
+
+    /** Versioned model name. The graph is generated in memory; this is its name and export file name. */
+    public static final String MODEL_NAME = "turbine_v1";
+    public static final String MODEL_FILE = MODEL_NAME + ".onnx";
+    /** Graph name written into the ONNX model (metadata only, does not change any output). */
+    public static final String GRAPH_NAME = "ttd_turbine_v1";
 
     public static final KernelProgram PROGRAM = UnderlandsProgram.build();
 
@@ -57,7 +66,7 @@ public final class UnderlandsBackend {
     private static final AtomicLong javaPoints = new AtomicLong();
     private static final AtomicLong javaNanos = new AtomicLong();
 
-    private UnderlandsBackend() {
+    private Turbine() {
     }
 
     /** Settings the backend was started with. */
@@ -77,7 +86,7 @@ public final class UnderlandsBackend {
         boolean cpuOnly = "cpu".equals(settings.inferenceDevice());
         if ("java".equals(mode) || (cpuOnly && !"onnx-cpu".equals(mode))) {
             status = "java";
-            LOG.info("Underlands field: Java backend ({})", "java".equals(mode) ? "configured" : "inference.device=cpu");
+            LOG.info("Turbine: Java backend ({})", "java".equals(mode) ? "configured" : "inference.device=cpu");
             return;
         }
         boolean wantGpu = !"onnx-cpu".equals(mode);
@@ -86,26 +95,26 @@ public final class UnderlandsBackend {
             if (wantGpu && !r.onGpu) {
                 r.close();
                 status = "java (no GPU provider)";
-                if ("gpu".equals(mode)) LOG.warn("Underlands field: no CUDA/DirectML provider available, using the Java fallback");
-                else LOG.info("Underlands field: no CUDA/DirectML provider available, using the Java fallback");
+                if ("gpu".equals(mode)) LOG.warn("Turbine: no CUDA/DirectML provider available, using the Java fallback");
+                else LOG.info("Turbine: no CUDA/DirectML provider available, using the Java fallback");
                 return;
             }
             String check = r.selfTest();
             if (check != null) {
                 r.close();
                 status = "java (GPU self-test failed: " + check + ")";
-                LOG.warn("Underlands field: {} self-test did not match the Java fallback ({}); using Java so the world stays seamless",
+                LOG.warn("Turbine: {} self-test did not match the Java fallback ({}); using Java so the world stays seamless",
                         r.provider, check);
                 return;
             }
             r.start();
             runner = r;
             status = r.provider + " (batch " + settings.batch() + ", self-test exact)";
-            LOG.info("Underlands field: ONNX graph on {} with batch {} ({} nodes, self-test matched Java exactly)",
-                    r.provider, settings.batch(), PROGRAM.nodes().size());
+            LOG.info("Turbine ({}): ONNX graph on {} with batch {} ({} nodes, self-test matched Java exactly)",
+                    MODEL_FILE, r.provider, settings.batch(), PROGRAM.nodes().size());
         } catch (Throwable t) {
             status = "java (ONNX unavailable: " + t.getClass().getSimpleName() + ")";
-            LOG.warn("Underlands field: ONNX session failed ({}), using the Java fallback", t.toString());
+            LOG.warn("Turbine: ONNX session failed ({}), using the Java fallback", t.toString());
         }
     }
 
@@ -209,22 +218,11 @@ public final class UnderlandsBackend {
             String prov = "CPU (ONNX)";
             boolean gpu = false;
             if (wantGpu) {
-                try {
-                    OrtCUDAProviderOptions cuda = new OrtCUDAProviderOptions(0);
-                    cuda.add("arena_extend_strategy", "kSameAsRequested");
-                    cuda.add("do_copy_in_default_stream", "1");
-                    opts.addCUDA(cuda);
-                    cuda.close();
-                    prov = "CUDA";
+                // Provider options (device, CUDA arena strategy) come from the TwinScroll umbrella.
+                String gpuProvider = TwinScroll.addGpuProvider(opts);
+                if (gpuProvider != null) {
+                    prov = gpuProvider;
                     gpu = true;
-                } catch (Throwable t) {
-                    try {
-                        opts.addDirectML(0);
-                        prov = "DirectML";
-                        gpu = true;
-                    } catch (Throwable ignored) {
-                        // No GPU provider in this build.
-                    }
                 }
             }
             this.onGpu = gpu;
@@ -292,7 +290,7 @@ public final class UnderlandsBackend {
         }
 
         void start() {
-            thread = new Thread(this::loop, "TTD-Underlands-GPU");
+            thread = new Thread(this::loop, "TTD-TwinScroll-Turbine");
             thread.setDaemon(true);
             thread.start();
         }
@@ -371,7 +369,7 @@ public final class UnderlandsBackend {
                 } catch (InterruptedException e) {
                     break;
                 } catch (Throwable t) {
-                    LOG.error("Underlands GPU batch failed, switching to the Java fallback", t);
+                    LOG.error("Turbine GPU batch failed, switching to the Java fallback", t);
                     failed = true;
                     for (Piece p : taken) p.done.countDown();
                     if (carry != null) carry.done.countDown();

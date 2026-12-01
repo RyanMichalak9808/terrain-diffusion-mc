@@ -44,7 +44,7 @@ public record UnderlandsMaterialRule(DensityFunction lode, DensityFunction kind,
 
     @Override
     public RuleEvaluator compile(MaterialRuleContext context) {
-        UnderlandsSeed seed = UnderlandsBackend.seed();
+        UnderlandsSeed seed = Turbine.seed();
         if (seed == null) return (x, y, z) -> null;
         return new Evaluator(this, context, seed);
     }

@@ -26,7 +26,7 @@ public final class UnderlandsDecorator {
     }
 
     public static void decorate(WorldGenLevel level, ChunkAccess chunk) {
-        UnderlandsSeed seed = UnderlandsBackend.seed();
+        UnderlandsSeed seed = Turbine.seed();
         if (seed == null) return;
         UnderlandsLayout layout = seed.layout;
         int cx = chunk.getPos().getMinBlockX();

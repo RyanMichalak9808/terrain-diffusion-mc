@@ -10,7 +10,7 @@ import com.github.xandergos.terraindiffusionmc.world.TerrainSurfaceLevelFunction
 import com.github.xandergos.terraindiffusionmc.world.NoiseCavesFlagDensityFunction;
 import com.github.xandergos.terraindiffusionmc.world.ScaledCarvers;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
-import com.github.xandergos.terraindiffusionmc.underlands.UnderlandsBackend;
+import com.github.xandergos.terraindiffusionmc.underlands.Turbine;
 import com.github.xandergos.terraindiffusionmc.underlands.UnderlandsDensityFunction;
 import com.github.xandergos.terraindiffusionmc.underlands.UnderlandsExclusionFunction;
 import com.github.xandergos.terraindiffusionmc.underlands.UnderlandsLayout;
@@ -93,14 +93,14 @@ public class TerrainDiffusionMc implements ModInitializer {
         UnderlandsLayout.setCurrent(layout);
         LOG.info("Underlands layout for scale {}: min_y {}, caverns y {}..{} ({} tall)",
                 scale, layout.minY(), layout.floorY(), layout.topY(), layout.underlandsHeight());
-        UnderlandsBackend.configure(world.getSeed(), layout,
+        Turbine.configure(world.getSeed(), layout,
                 com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.carversReachSummits(),
-                new UnderlandsBackend.Settings(
-                        com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.underlandsBackend(),
+                new Turbine.Settings(
+                        com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.turbineBackend(),
                         com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.inferenceDevice(),
-                        com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.underlandsGpuBatch(),
-                        com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.underlandsBatchWindowMicros(),
-                        com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.underlandsGpuMinPoints()));
+                        com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.turbineGpuBatch(),
+                        com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.turbineBatchWindowMicros(),
+                        com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.turbineGpuMinPoints()));
     }
 
     /** Prints which inference backend is active so GPU setups can be checked in game or from the console. */
@@ -111,8 +111,7 @@ public class TerrainDiffusionMc implements ModInitializer {
                 + ", surface cap Y=" + com.github.xandergos.terraindiffusionmc.world.TerrainColumns.MAX_SURFACE_Y
                 + ", scale=" + WorldScaleManager.getCurrentScale()
                 + ", spawn=" + ctx.getSource().getServer().overworld().getLevelData().getRespawnData().pos().toShortString()
-                + ", underlands=" + UnderlandsBackend.status()
-                + " [" + UnderlandsBackend.stats() + "]";
+                + ", " + com.github.xandergos.terraindiffusionmc.twinscroll.TwinScroll.status();
         ctx.getSource().sendSuccess(() -> Component.literal(text), false);
         return 1;
     }

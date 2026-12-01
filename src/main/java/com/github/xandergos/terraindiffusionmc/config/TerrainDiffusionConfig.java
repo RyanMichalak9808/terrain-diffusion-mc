@@ -12,6 +12,8 @@ public final class TerrainDiffusionConfig {
     private static final String FILE_NAME = "terrain-diffusion-mc.properties";
     private static final String RESOURCE_PATH = "/" + FILE_NAME;
     private static final Properties PROPERTIES = new Properties();
+    /** Only what the user's config file set, so a renamed key can fall back to its old name there. */
+    private static final Properties USER = new Properties();
     private static final String BUILD_VARIANT = readBuildVariant();
     private static final boolean DEFAULT_OFFLOAD_MODELS = true;
     private static final boolean DEFAULT_VALIDATE_MODEL = true;
@@ -132,30 +134,51 @@ public final class TerrainDiffusionConfig {
         return readBoolean("caves.reach_summits", true);
     }
 
+    // ---------------------------------------------------------------------
+    // TwinScroll: custom TTD ONNX models (Turbine now, Overboost in Phase 4)
+    // ---------------------------------------------------------------------
+
+    /** GPU device index TwinScroll places its models on. */
+    public static int twinScrollDeviceId() {
+        return Math.max(0, readInt("twinscroll.device_id", 0));
+    }
+
     /**
-     * Where the underlands field (cave density and ore motherlode noise) is computed:
+     * ONNX Runtime CUDA arena growth for TwinScroll models: {@code kSameAsRequested} (default, grows
+     * only by what a model asks for, smallest VRAM footprint) or {@code kNextPowerOfTwo}.
+     */
+    public static String twinScrollArenaExtendStrategy() {
+        String v = PROPERTIES.getProperty("twinscroll.arena_extend_strategy");
+        if (v != null && v.trim().equalsIgnoreCase("kNextPowerOfTwo")) return "kNextPowerOfTwo";
+        return "kSameAsRequested";
+    }
+
+    /**
+     * Where Turbine (the cave density and ore motherlode graph, {@code turbine_v1.onnx}) runs:
      * {@code auto} (GPU when a CUDA/DirectML session passes its self-test, otherwise Java),
      * {@code gpu} (same, but log loudly if the GPU is unavailable), {@code onnx-cpu} (the ONNX graph on
      * the CPU execution provider) or {@code java} (the Java fallback). All give identical output.
+     * Old key: {@code underlands.backend}.
      */
-    public static String underlandsBackend() {
-        return readString("underlands.backend", "auto");
+    public static String turbineBackend() {
+        String v = readAliased("twinscroll.turbine.backend", "underlands.backend");
+        return v != null ? v.trim().toLowerCase() : "auto";
     }
 
-    /** Fixed number of points per GPU batch (the ONNX graph's static input size). */
-    public static int underlandsGpuBatch() {
-        int v = readInt("underlands.gpu_batch", 32768);
+    /** Fixed number of points per Turbine GPU batch (the graph's static input size). Old key: {@code underlands.gpu_batch}. */
+    public static int turbineGpuBatch() {
+        int v = readAliasedInt("twinscroll.turbine.gpu_batch", "underlands.gpu_batch", 32768);
         return Math.max(4096, Math.min(262144, v));
     }
 
-    /** How long the GPU dispatcher waits to gather chunks from several worldgen threads, in microseconds. */
-    public static int underlandsBatchWindowMicros() {
-        return Math.max(0, Math.min(20000, readInt("underlands.batch_window_us", 1500)));
+    /** How long the Turbine dispatcher gathers chunks from several worldgen threads, in microseconds. Old key: {@code underlands.batch_window_us}. */
+    public static int turbineBatchWindowMicros() {
+        return Math.max(0, Math.min(20000, readAliasedInt("twinscroll.turbine.batch_window_us", "underlands.batch_window_us", 1500)));
     }
 
-    /** Requests smaller than this many points are computed in Java even when the GPU is active. */
-    public static int underlandsGpuMinPoints() {
-        return Math.max(0, readInt("underlands.gpu_min_points", 512));
+    /** Requests smaller than this many points are computed in Java even when the GPU is active. Old key: {@code underlands.gpu_min_points}. */
+    public static int turbineGpuMinPoints() {
+        return Math.max(0, readAliasedInt("twinscroll.turbine.gpu_min_points", "underlands.gpu_min_points", 512));
     }
 
     /** Ore motherlodes, host rock and cave lighting from the underlands material rule. */
@@ -261,6 +284,7 @@ public final class TerrainDiffusionConfig {
                     Properties overrides = new Properties();
                     overrides.load(in);
                     PROPERTIES.putAll(overrides);
+                    USER.putAll(overrides);
                 }
             } else {
                 writeConfig(configPath);
@@ -279,6 +303,29 @@ public final class TerrainDiffusionConfig {
             System.err.println("Default config resource not found: " + RESOURCE_PATH);
         } catch (IOException e) {
             System.err.println("Failed to copy default config resource: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Reads a renamed key. The user's file wins over the bundled defaults, and within the user's file
+     * the new name wins over the old one, so an existing config keeps working after a rename.
+     */
+    private static String readAliased(String key, String legacyKey) {
+        String v = USER.getProperty(key);
+        if (v == null) v = USER.getProperty(legacyKey);
+        if (v == null) v = PROPERTIES.getProperty(key);
+        if (v == null) v = PROPERTIES.getProperty(legacyKey);
+        return v;
+    }
+
+    private static int readAliasedInt(String key, String legacyKey, int defaultValue) {
+        String v = readAliased(key, legacyKey);
+        if (v == null) return defaultValue;
+        try {
+            return Integer.parseInt(v.trim());
+        } catch (NumberFormatException e) {
+            System.err.println("Invalid int for " + key + ": " + v + ", using default " + defaultValue);
+            return defaultValue;
         }
     }
 

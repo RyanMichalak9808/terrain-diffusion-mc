@@ -33,7 +33,7 @@ public final class UnderlandsFields {
     }
 
     public static void fill(int channel, DensityBuffer output, DensityVolume volume) {
-        UnderlandsSeed seed = UnderlandsBackend.seed();
+        UnderlandsSeed seed = Turbine.seed();
         if (seed == null) {
             for (int i = 0, n = volume.size(); i < n; i++) output.set(i, SKIPPED[channel]);
             return;
@@ -114,7 +114,7 @@ public final class UnderlandsFields {
         }
         if (n > 0) {
             float[][] out = new float[4][n];
-            UnderlandsBackend.evaluate(n, cache.x, cache.y, cache.z, cache.s, out);
+            Turbine.evaluate(n, cache.x, cache.y, cache.z, cache.s, out);
             for (int i = 0; i < n; i++) {
                 int idx = cache.index[i];
                 cache.values[0][idx] = out[0][i];
@@ -129,10 +129,10 @@ public final class UnderlandsFields {
 
     /** Single point, for code outside the volume path (vault placement, debug). Java only. */
     public static float[] samplePoint(int x, int y, int z, int surface) {
-        UnderlandsSeed seed = UnderlandsBackend.seed();
+        UnderlandsSeed seed = Turbine.seed();
         if (seed == null || y > surface + 8) return SKIPPED.clone();
         float[][] out = new float[4][1];
-        UnderlandsBackend.evaluateJava(seed, 1,
+        Turbine.evaluateJava(seed, 1,
                 new float[]{Math.floorMod(x, UnderlandsProgram.WRAP)}, new float[]{y},
                 new float[]{Math.floorMod(z, UnderlandsProgram.WRAP)}, new float[]{surface}, out);
         return new float[]{out[0][0], out[1][0], out[2][0], out[3][0]};
