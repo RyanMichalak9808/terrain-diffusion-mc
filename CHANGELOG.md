@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.5.0 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.5.1 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -12,8 +12,11 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
 ## Downloads
 In `releases/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
-- Windows: run `get-3.5.0-cuda-jar.bat` (NVIDIA) or `get-3.5.0-cpu-jar.bat`. It downloads the parts, joins them and checks them.
-- Linux/macOS: `join-3.5.0-jars.sh`, then check the jar against `SHA256SUMS-3.5.0.txt`.
+- Windows: run `get-3.5.1-cuda-jar.bat` (NVIDIA) or `get-3.5.1-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
+- Linux/macOS: `join-3.5.1-jars.sh`, then check the jar against `SHA256SUMS-3.5.1.txt`.
+
+## 3.5.1: Scale 6 fix
+- Fixed: scale 6 worlds could hang chunk generation within a minute of exploring new terrain ("Requested chunk unavailable during world generation"). Underlands cave cells are back to 8 blocks tall.
 
 ## 3.5.0: Overboost mega-structures
 - Four new large structures, each made of 20 to 40+ pieces laid out by a small built-in AI model (`overboost_v1.onnx`, 7 MB):
@@ -58,7 +61,7 @@ In `releases/` on master. Each jar is split into parts because of GitHub's 100 M
 ## Known issues
 - Not yet tested on a real GPU: VRAM use, speed and the GPU self-checks still need confirming.
 - Structures were checked at scale 2 only. Scales 4 and 6 are untested in-world.
-- Forcing many chunks to generate in one server tick (a test-only command pattern) can crash with "Requested chunk unavailable during world generation". This also happens with Overboost off. Normal play hasn't shown it.
+- In 3.5.0 testing, forcing many chunks to generate in one server tick (a test-only command) crashed with the same "Requested chunk unavailable" error, even with Overboost off. It may have been the bug fixed in 3.5.1. This hasn't been re-tested yet.
 - First-time `/locate` on CPU can take 30 to 65 seconds.
 
 ## Credits

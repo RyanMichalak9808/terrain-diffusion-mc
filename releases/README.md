@@ -1,6 +1,6 @@
 # Releases
 
-## 3.5.0 for Minecraft 26.3 (current)
+## 3.5.1 for Minecraft 26.3 (current)
 
 Needs Fabric Loader 0.20.1+, Fabric API and **Java 25**. Each jar is split into parts because GitHub refuses files over 100 MB.
 
@@ -8,10 +8,13 @@ Needs Fabric Loader 0.20.1+, Fabric API and **Java 25**. Each jar is split into 
 
 | Build | Script | Needs |
 |-------|--------|-------|
-| **CUDA** (NVIDIA, GTX 1070 / 10-series OK) | [`get-3.5.0-cuda-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/get-3.5.0-cuda-jar.bat) (4 parts, 374 MB) | CUDA 12.x + **cuDNN 8.9.7** on PATH, see [`CUDA_INSTALL.md`](../CUDA_INSTALL.md) |
-| **CPU** (any machine, slower) | [`get-3.5.0-cpu-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/get-3.5.0-cpu-jar.bat) (2 parts, 102 MB) | Nothing |
+| **CUDA** (NVIDIA, GTX 1070 / 10-series OK) | [`get-3.5.1-cuda-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/get-3.5.1-cuda-jar.bat) (4 parts, 374 MB) | CUDA 12.x + **cuDNN 8.9.7** on PATH, see [`CUDA_INSTALL.md`](../CUDA_INSTALL.md) |
+| **Windows** (DirectML, any modern GPU) | [`terrain-diffusion-mc-3.5.1-windows+26.3.jar`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/terrain-diffusion-mc-3.5.1-windows%2B26.3.jar) (single file, 14 MB, no script needed) | Nothing |
+| **CPU** (any machine, slower) | [`get-3.5.1-cpu-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/get-3.5.1-cpu-jar.bat) (2 parts, 102 MB) | Nothing |
 
-**Linux/macOS, or if you cloned the repo:** run `./join-3.5.0-jars.sh` in this folder. It joins whichever parts are present and checks them against [`SHA256SUMS-3.5.0.txt`](SHA256SUMS-3.5.0.txt).
+**Linux/macOS, or if you cloned the repo:** run `./join-3.5.1-jars.sh` in this folder. It joins whichever parts are present and checks them against [`SHA256SUMS-3.5.1.txt`](SHA256SUMS-3.5.1.txt).
+
+3.5.1 replaces 3.5.0, which could hang world generation at scale 6.
 
 ## 2.2.0 for Minecraft 1.21.11 (old)
 
