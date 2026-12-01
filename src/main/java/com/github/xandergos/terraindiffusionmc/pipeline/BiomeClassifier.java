@@ -27,6 +27,10 @@ public final class BiomeClassifier {
 
     private static final int DETAIL_SHORELINE_PADDING = 24;
 
+    /** Temperature jitter amplitudes in degrees C for the coarse and fine temperature noise. */
+    private static final float TEMP_JITTER_COARSE = 0.8f;
+    private static final float TEMP_JITTER_FINE = 0.4f;
+
     private static final TerrainBiomeRegistry REGISTRY = TerrainBiomeRegistry.instance();
     private static final BiomeRuleEngine ENGINE = new BiomeRuleEngine(REGISTRY);
 
@@ -60,10 +64,10 @@ public final class BiomeClassifier {
 
     /**
      * Domain-warp displacement amplitude for {@link #sampleRegionNoise}, in blocks. Sized against
-     * the 5000-block region wavelength: enough to crinkle province borders into coastline-like
+     * the 9000-block region wavelength: enough to crinkle province borders into coastline-like
      * shapes, small enough that provinces keep their overall position and ~1/3 area shares.
      */
-    private static final float REGION_WARP_AMPLITUDE = 650f;
+    private static final float REGION_WARP_AMPLITUDE = 1100f;
 
     static {
         TEMP_NOISE = makeFnl(12345, 1f/500f, 3, 2f, 0.5f);
@@ -73,24 +77,26 @@ public final class BiomeClassifier {
         SNOW_NOISE_FINE = makeFnl(54321, 1f/128f, 2, 2f, 0.5f);
         BIOME_VARIANT_NOISE = makeFnl(24680, 1f/650f, 3, 2f, 0.55f);
 
-        CHERRY_GROVE_NOISE = makeFnl(97531, 1f/320f, 3, 2f, 0.55f);
-        PALE_GARDEN_NOISE = makeFnl(86420, 1f/280f, 3, 2f, 0.55f);
+        // Patch-gate wavelengths were doubled in TTD 3.2 (Phase 3): at the old 220-320 blocks these
+        // rare biomes came out as scattered specks; same thresholds, same area share, bigger patches.
+        CHERRY_GROVE_NOISE = makeFnl(97531, 1f/720f, 3, 2f, 0.55f);
+        PALE_GARDEN_NOISE = makeFnl(86420, 1f/640f, 3, 2f, 0.55f);
 
-        FOREST_CLEARING_NOISE = makeFnl(112233, 1f/260f, 3, 2f, 0.54f);
-        FLOWER_PATCH_NOISE = makeFnl(445566, 1f/220f, 3, 2f, 0.54f);
+        FOREST_CLEARING_NOISE = makeFnl(112233, 1f/520f, 3, 2f, 0.54f);
+        FLOWER_PATCH_NOISE = makeFnl(445566, 1f/440f, 3, 2f, 0.54f);
 
-        // Large-wavelength (~5000 block) noise for gating rare/region-specific biomes
+        // Large-wavelength (~9000 block at scale 2; was 5000 before TTD 3.2) noise for gating rare/region-specific biomes
         // and river density. Low octave count keeps it cheap and smooth across tile
         // boundaries so region membership doesn't jitter at generation-tile seams.
-        REGION_NOISE = makeFnl(778899, 1f/5000f, 2, 2f, 0.5f);
+        REGION_NOISE = makeFnl(778899, 1f/9000f, 2, 2f, 0.5f);
 
         // Domain-warp fields for the region noise. A 2-octave field's tercile contours are so
         // smooth they render as concentric circular arcs around its extrema at map scale; warping
         // the sampling coordinate wrinkles those borders organically at 1500/750/375-block scales
         // WITHOUT changing the field's value distribution -- so the province tercile thresholds
         // fitted by the biome lab (and the lab's distributional regionNoise model) stay valid.
-        REGION_WARP_X = makeFnl(881122, 1f/1500f, 3, 2f, 0.5f);
-        REGION_WARP_Z = makeFnl(993344, 1f/1500f, 3, 2f, 0.5f);
+        REGION_WARP_X = makeFnl(881122, 1f/2600f, 3, 2f, 0.5f);
+        REGION_WARP_Z = makeFnl(993344, 1f/2600f, 3, 2f, 0.5f);
     }
 
     /**
@@ -136,7 +142,20 @@ public final class BiomeClassifier {
      */
     public static short[] classify(float[] elev, float[] climate, int i0, int j0,
                                     float[] elevPadded, int H, int W, float pixelSizeM) {
+        return classify(elev, climate, i0, j0, elevPadded, H, W, pixelSizeM, 1);
+    }
+
+    /**
+     * {@link #classify} on a grid whose pixels are {@code strideBlocks} blocks apart (pixel
+     * {@code (r, c)} sits at block {@code (i0 + r*stride, j0 + c*stride)}). Used by the regional
+     * analysis tool to classify very large areas from the coarse map; worldgen always uses 1.
+     */
+    public static short[] classify(float[] elev, float[] climate, int i0, int j0,
+                                    float[] elevPadded, int H, int W, float pixelSizeM, int strideBlocks) {
         long tStart = System.nanoTime();
+        final int stride = Math.max(1, strideBlocks);
+        final float k = noiseCoordinateScale();
+        final boolean provinces = TerrainDiffusionConfig.provincesEnabled();
         short[] out = new short[H * W];
         short defaultBiome = REGISTRY.defaultBiomeIndex();
         HydrologyParallel.forEachIndex(0, H * W, index -> out[index] = defaultBiome);
@@ -156,15 +175,24 @@ public final class BiomeClassifier {
             // One scratch per row task: the rule engine reads a pixel's variables from it, and it
             // must not be shared between worker threads.
             BiomeRuleEngine.Scratch scratch = new BiomeRuleEngine.Scratch();
+            RegionRow region = provinces ? new RegionRow(i0 + r * stride, k, stride) : null;
             for (int c = 0; c < W; c++) {
                 int idx = r * W + c;
                 // Noise is sampled here rather than into ten full-region arrays first: the values
                 // are consumed immediately by this pixel's rules, so keeping them in registers
                 // avoids writing and re-reading tens of megabytes per tile.
-                float nx = j0 + c, ny = i0 + r;
+                // Every biome noise field is sampled in scale-relative coordinates, so a scale-6
+                // world is a true zoom of a scale-2 one instead of 3x busier relative to its land.
+                float nx = (j0 + c * stride) * k, ny = (i0 + r * stride) * k;
+                if (region != null) {
+                    region.provinceAt(j0 + c * stride, scratch);
+                }
                 float tnc = TEMP_NOISE.GetNoise(nx, ny);
                 float tnf = TEMP_NOISE_FINE.GetNoise(nx, ny);
-                float tempNoise = 0.4f * tnc + 0.2f * tnf;
+                // Ecotone jitter (doubled in TTD 3.2): enough that climate-threshold borders between
+                // neighbouring biomes interleave over a few hundred blocks instead of running ruler-straight
+                // along the smooth upsampled climate field.
+                float tempNoise = TEMP_JITTER_COARSE * tnc + TEMP_JITTER_FINE * tnf;
                 float precipNoiseFactor = 1.0f + 0.2f * PRECIP_NOISE.GetNoise(nx, ny);
                 // SNOW_NOISE/SNOW_NOISE_FINE are constructed with the same seed and parameters as
                 // the temperature pair, so they are the same field: reuse the samples instead of
@@ -370,9 +398,9 @@ public final class BiomeClassifier {
                                         float slope, boolean coastline,
                                         float worldX, float worldZ,
                                         BiomeRuleEngine.Scratch scratch, ZoneIds zones) {
-        float temp = climate[idx] + tempNoise;
+        float temp = climate[idx] + tempNoise + provinceTempOffset(scratch);
         float tSeason = climate[H * W + idx];
-        float precip = Math.max(0f, climate[2 * H * W + idx]) * precipNoiseFactor;
+        float precip = Math.max(0f, climate[2 * H * W + idx]) * precipNoiseFactor * provincePrecipFactor(scratch);
         float pCV = climate[3 * H * W + idx];
 
         TerrainClimateSample sample = deriveSample(elevation, temp, tSeason, precip, pCV,
@@ -533,16 +561,156 @@ public final class BiomeClassifier {
     }
 
     private static short selectBiome(TerrainClimateSample sample, TerrainBiomeNoiseSample noiseValues,
-                                      boolean coastline, float worldX, float worldZ) {
+                                      boolean coastline, float worldX, float worldZ, float regionNoise) {
         short defaultIndex = REGISTRY.defaultBiomeIndex();
-        short biome = ENGINE.select(zoneFor(sample, coastline), sample, noiseValues,
+        BiomeRuleEngine.Scratch scratch = new BiomeRuleEngine.Scratch();
+        scratch.setClimate(sample);
+        scratch.setNoise(noiseValues);
+        if (!Float.isNaN(regionNoise)) setProvince(scratch, regionNoise);
+        short biome = ENGINE.select(ENGINE.zoneId(zoneFor(sample, coastline)), scratch,
                 defaultIndex, worldX, worldZ);
 
         if (sample.bareSlope() && !sample.ocean() && !sample.mountain()) {
-            biome = ENGINE.select("bareSlope", sample, noiseValues, biome, worldX, worldZ);
+            biome = ENGINE.select(ENGINE.zoneId("bareSlope"), scratch, biome, worldX, worldZ);
         }
 
         return biome;
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Scale-relative noise and macro-regional provinces
+    // ------------------------------------------------------------------------------------------
+
+    /**
+     * World scale the biome noise wavelengths were authored at. At other scales every biome noise
+     * field is sampled at {@code block * REFERENCE_SCALE / scale}, so biome patches grow and shrink
+     * with the terrain they sit on.
+     */
+    public static final int REFERENCE_SCALE = 2;
+
+    /** Factor from block coordinates to biome-noise coordinates for the active world scale. */
+    public static float noiseCoordinateScale() {
+        if (!TerrainDiffusionConfig.scaleAwareBiomes()) return 1f;
+        int scale = Math.max(1, com.github.xandergos.terraindiffusionmc.world.WorldScaleManager.getCurrentScale());
+        return (float) REFERENCE_SCALE / scale;
+    }
+
+    /** Province names, in the order of {@code provinceWeights} in the biome catalog. */
+    public static final String[] PROVINCE_NAMES = {"Wildwood", "Heartland", "Highlands"};
+
+    /**
+     * Half-width of the soft border between provinces, in region-noise units. Across the band a
+     * pixel belongs partly to both neighbours, so biome weights blend over roughly a kilometre (at
+     * scale 2) instead of flipping on a line.
+     */
+    private static final float PROVINCE_BLEND = 0.045f;
+
+    /** Region-noise terciles: each province covers about a third of the world. */
+    private static final float[] PROVINCE_THRESHOLDS = computeProvinceThresholds();
+
+    private static float[] computeProvinceThresholds() {
+        // Deterministic sample of the (warped) region field on a sparse lattice far wider than its
+        // wavelength; its terciles split the world into three provinces of equal expected area.
+        int n = 360;
+        float[] values = new float[n * n];
+        for (int a = 0; a < n; a++) {
+            for (int b = 0; b < n; b++) {
+                values[a * n + b] = sampleRegionNoise(a * 1237f - 222_000f, b * 1291f - 232_000f);
+            }
+        }
+        java.util.Arrays.sort(values);
+        return new float[]{values[values.length / 3], values[2 * values.length / 3]};
+    }
+
+    /** Which province a region-noise value falls in (hard assignment, for maps and stats). */
+    public static int provinceOf(float regionNoise) {
+        if (regionNoise < PROVINCE_THRESHOLDS[0]) return 0;
+        if (regionNoise < PROVINCE_THRESHOLDS[1]) return 1;
+        return 2;
+    }
+
+    /** The province at a world block position in the active world. */
+    public static int provinceAtBlock(float blockX, float blockZ) {
+        float k = noiseCoordinateScale();
+        return provinceOf(sampleRegionNoise(blockX * k, blockZ * k));
+    }
+
+    /**
+     * Each province's regional climate character, blended across the soft borders: Wildwood is
+     * wetter, Heartland a little warmer and drier, the Highlands cooler. Applied before the rules
+     * run, so the provinces change which biomes are eligible everywhere, not only where several
+     * already compete. Index order matches {@link #PROVINCE_NAMES}.
+     */
+    private static final float[] PROVINCE_PRECIP_FACTOR = {1.55f, 0.75f, 1.10f};
+    private static final float[] PROVINCE_TEMP_OFFSET_C = {0.0f, 1.0f, -2.5f};
+
+    private static float provincePrecipFactor(BiomeRuleEngine.Scratch scratch) {
+        float p0 = scratch.province(0);
+        if (Float.isNaN(p0)) return 1f;
+        return p0 * PROVINCE_PRECIP_FACTOR[0] + scratch.province(1) * PROVINCE_PRECIP_FACTOR[1]
+                + scratch.province(2) * PROVINCE_PRECIP_FACTOR[2];
+    }
+
+    private static float provinceTempOffset(BiomeRuleEngine.Scratch scratch) {
+        float p0 = scratch.province(0);
+        if (Float.isNaN(p0)) return 0f;
+        return p0 * PROVINCE_TEMP_OFFSET_C[0] + scratch.province(1) * PROVINCE_TEMP_OFFSET_C[1]
+                + scratch.province(2) * PROVINCE_TEMP_OFFSET_C[2];
+    }
+
+    private static void setProvince(BiomeRuleEngine.Scratch scratch, float regionNoise) {
+        float p0 = 1f - smoothstepRange(PROVINCE_THRESHOLDS[0] - PROVINCE_BLEND, PROVINCE_THRESHOLDS[0] + PROVINCE_BLEND, regionNoise);
+        float p2 = smoothstepRange(PROVINCE_THRESHOLDS[1] - PROVINCE_BLEND, PROVINCE_THRESHOLDS[1] + PROVINCE_BLEND, regionNoise);
+        float p1 = Math.max(0f, 1f - p0 - p2);
+        scratch.setProvince(p0, p1, p2);
+    }
+
+    private static float smoothstepRange(float edge0, float edge1, float x) {
+        float t = clamp01((x - edge0) / (edge1 - edge0));
+        return t * t * (3f - 2f * t);
+    }
+
+    /**
+     * Region noise along one row of a classify call. The field's wavelength is kilometres, so at
+     * worldgen resolution it is sampled on a world-aligned lattice every {@value #REGION_LATTICE}
+     * blocks and interpolated: one eighth of the cost, and identical in every tile that touches the
+     * same blocks because the lattice depends only on world coordinates.
+     */
+    private static final class RegionRow {
+        private static final int REGION_LATTICE = 8;
+        private final float rowZ;
+        private final float k;
+        private final boolean direct;
+        private int cachedX0 = Integer.MIN_VALUE;
+        private float v0;
+        private float v1;
+
+        RegionRow(int blockZ, float k, int stride) {
+            this.rowZ = blockZ * k;
+            this.k = k;
+            this.direct = stride >= REGION_LATTICE;
+        }
+
+        void provinceAt(int blockX, BiomeRuleEngine.Scratch scratch) {
+            float value;
+            if (direct) {
+                value = sampleRegionNoise(blockX * k, rowZ);
+            } else {
+                int x0 = Math.floorDiv(blockX, REGION_LATTICE) * REGION_LATTICE;
+                if (x0 != cachedX0) {
+                    if (x0 == cachedX0 + REGION_LATTICE) {
+                        v0 = v1;
+                    } else {
+                        v0 = sampleRegionNoise(x0 * k, rowZ);
+                    }
+                    v1 = sampleRegionNoise((x0 + REGION_LATTICE) * k, rowZ);
+                    cachedX0 = x0;
+                }
+                float t = (blockX - x0) / (float) REGION_LATTICE;
+                value = v0 + (v1 - v0) * t;
+            }
+            setProvince(scratch, value);
+        }
     }
 
     /** Result of {@link #probeCoarsePixel}: the winning biome plus everything the rule engine
@@ -565,12 +733,18 @@ public final class BiomeClassifier {
      */
     public static CoarseProbe probeCoarsePixel(float elevation, float baseTemp, float tSeason,
                                                 float basePrecip, float pCV, float slope,
-                                                float blockX, float blockZ) {
+                                                float worldBlockX, float worldBlockZ) {
+        float k = noiseCoordinateScale();
+        float blockX = worldBlockX * k;
+        float blockZ = worldBlockZ * k;
         float tnc = TEMP_NOISE.GetNoise(blockX, blockZ);
         float tnf = TEMP_NOISE_FINE.GetNoise(blockX, blockZ);
-        float temp = baseTemp + 0.4f * tnc + 0.2f * tnf;
+        BiomeRuleEngine.Scratch provinceScratch = new BiomeRuleEngine.Scratch();
+        if (TerrainDiffusionConfig.provincesEnabled()) setProvince(provinceScratch, sampleRegionNoise(blockX, blockZ));
+        float temp = baseTemp + TEMP_JITTER_COARSE * tnc + TEMP_JITTER_FINE * tnf + provinceTempOffset(provinceScratch);
 
-        float precip = Math.max(0f, basePrecip) * (1.0f + 0.2f * PRECIP_NOISE.GetNoise(blockX, blockZ));
+        float precip = Math.max(0f, basePrecip) * (1.0f + 0.2f * PRECIP_NOISE.GetNoise(blockX, blockZ))
+                * provincePrecipFactor(provinceScratch);
 
         float snc = SNOW_NOISE.GetNoise(blockX, blockZ);
         float snf = SNOW_NOISE_FINE.GetNoise(blockX, blockZ);
@@ -587,7 +761,8 @@ public final class BiomeClassifier {
                 FLOWER_PATCH_NOISE.GetNoise(blockX, blockZ),
                 sampleRegionNoise(blockX, blockZ));
 
-        short winner = selectBiome(sample, noise, false, blockX, blockZ);
+        short winner = selectBiome(sample, noise, false, blockX, blockZ,
+                TerrainDiffusionConfig.provincesEnabled() ? noise.regionNoise() : Float.NaN);
         return new CoarseProbe(winner, sample, noise);
     }
 

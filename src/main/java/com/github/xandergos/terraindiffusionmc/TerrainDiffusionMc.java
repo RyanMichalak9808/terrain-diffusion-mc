@@ -60,10 +60,13 @@ public class TerrainDiffusionMc implements ModInitializer {
         ModelAssetManager.ensureAssetsReady();
         PipelineModels.load();
 
+        com.github.xandergos.terraindiffusionmc.travel.TravelBoosts.register();
         ServerLifecycleEvents.SERVER_STARTING.register(server -> LocalTerrainProvider.clearCache());
 
         ServerLevelEvents.LOAD.register((server, world) -> {
-            if (world.dimension() == Level.OVERWORLD) {
+            // equals, not ==: on 26.3 the loaded level's key is not the same instance as
+            // Level.OVERWORLD, so a reference check never matched and every world kept seed 0.
+            if (world.dimension().equals(Level.OVERWORLD)) {
                 WorldScaleManager.initializeForWorld(world);
                 LocalTerrainProvider.init(world.getSeed());
                 ScaledCarvers.bindWorld(world);
@@ -78,6 +81,8 @@ public class TerrainDiffusionMc implements ModInitializer {
                 dispatcher.register(literal("td-explore").executes(TerrainDiffusionMc::executeExplore));
                 dispatcher.register(literal("td-status").executes(TerrainDiffusionMc::executeStatus));
                 com.github.xandergos.terraindiffusionmc.underlands.UnderlandsDebugCommands.register(dispatcher);
+                com.github.xandergos.terraindiffusionmc.regions.RegionDebugCommands.register(dispatcher);
+                com.github.xandergos.terraindiffusionmc.travel.TravelTestCommands.register(dispatcher);
         });
     }
 

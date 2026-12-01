@@ -168,6 +168,51 @@ public final class TerrainDiffusionConfig {
         return readBoolean("underlands.abyssal_vaults", true);
     }
 
+    /**
+     * Scale biome noise with the world scale, so biome patches keep the same size relative to the
+     * terrain at every scale (tuned at scale 2). Off = the noise is fixed in blocks, as before 3.2.
+     */
+    public static boolean scaleAwareBiomes() {
+        return readBoolean("worldgen.scale_aware_biomes", true);
+    }
+
+    /** Macro-regional provinces (Wildwood, Heartland, Highlands) that tilt which biomes a region favours. */
+    public static boolean provincesEnabled() {
+        return readBoolean("worldgen.provinces", true);
+    }
+
+    /**
+     * Extra walking speed on shovel-made dirt paths, as a fraction of base speed (0.3 = +30%).
+     * Zero turns the boost off. Server-side attribute modifier, so vanilla clients see it too.
+     */
+    public static double dirtPathSpeedBoost() {
+        return clampDouble(readDouble("travel.dirt_path_speed_boost", 0.30), 0.0, 2.0);
+    }
+
+    /**
+     * Top speed of a ridden minecart on long straight, level track, in blocks per second
+     * (vanilla: 8). Curves, slopes, junction-free track ends and water still use vanilla's limit.
+     * 8 or less turns the boost off.
+     */
+    public static double minecartMaxSpeed() {
+        return clampDouble(readDouble("travel.minecart_max_speed", 24.0), 1.0, 40.0);
+    }
+
+    /**
+     * Replaces one setting for the running game, or restores the file's value when {@code value}
+     * is null. Only the operator-only analysis commands use this, to compare worldgen settings
+     * side by side on a test server.
+     */
+    public static synchronized String setRuntimeOverride(String key, String value) {
+        Object previous = value == null ? PROPERTIES.remove(key) : PROPERTIES.setProperty(key, value);
+        return previous == null ? null : previous.toString();
+    }
+
+    /** Test-only: let the minecart boost apply to any passenger (set by /td-traveltest, never in the file). */
+    public static boolean debugAnyPassenger() {
+        return readBoolean("travel.debug_any_passenger", false);
+    }
+
     private static void loadDefaults() {
         boolean loadedFromResource = false;
         try (InputStream in = TerrainDiffusionConfig.class.getResourceAsStream(RESOURCE_PATH)) {
@@ -232,6 +277,21 @@ public final class TerrainDiffusionConfig {
     private static boolean readBoolean(String key, boolean defaultValue) {
         String value = PROPERTIES.getProperty(key);
         return value != null ? Boolean.parseBoolean(value.trim()) : defaultValue;
+    }
+
+    private static double readDouble(String key, double defaultValue) {
+        String value = PROPERTIES.getProperty(key);
+        if (value == null) return defaultValue;
+        try {
+            double parsed = Double.parseDouble(value.trim());
+            return Double.isFinite(parsed) ? parsed : defaultValue;
+        } catch (NumberFormatException e) {
+            return defaultValue;
+        }
+    }
+
+    private static double clampDouble(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private static int readInt(String key, int defaultValue) {

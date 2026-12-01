@@ -48,7 +48,7 @@ import java.util.Map;
 public final class BiomeRuleEngine {
 
     /** World-space wavelength of {@link #competitionNoise}'s field, in blocks. */
-    private static final float COMPETITION_NOISE_WAVELENGTH = 900f;
+    private static final float COMPETITION_NOISE_WAVELENGTH = 2200f;
 
     /** Keeps {@code u} off the open interval's endpoints so {@code ln(u)} stays finite. */
     private static final float U_EPSILON = 1e-6f;
@@ -89,6 +89,9 @@ public final class BiomeRuleEngine {
 
     private final TerrainBiomeRegistry registry;
 
+    /** Province multipliers by biome index ({@code [index * 3 + province]}), built with the rules. */
+    private volatile float[] provinceWeights;
+
     /** Compiled rules per zone, published as a whole once built. */
     private volatile Compiled compiled;
 
@@ -107,6 +110,27 @@ public final class BiomeRuleEngine {
         private final float[] climateValues = new float[VARIABLE_COUNT];
         private final boolean[] climateFlags = new boolean[VARIABLE_COUNT];
         private final float[] noiseValues = new float[VARIABLE_COUNT];
+
+        /**
+         * Soft province membership of this pixel (sums to 1), or NaN in the first slot when the
+         * caller has no province information -- then every biome keeps its plain weight.
+         */
+        private float province0 = Float.NaN;
+        private float province1;
+        private float province2;
+
+        /** The pixel's membership in province {@code i} (0..2), or NaN when none was set. */
+        public float province(int i) {
+            return i == 0 ? province0 : i == 1 ? (Float.isNaN(province0) ? Float.NaN : province1)
+                    : (Float.isNaN(province0) ? Float.NaN : province2);
+        }
+
+        /** Sets the pixel's soft membership in the three provinces. */
+        public void setProvince(float p0, float p1, float p2) {
+            province0 = p0;
+            province1 = p1;
+            province2 = p2;
+        }
 
         /** Variables still to be sampled for this pixel, one bit per {@code Variable} ordinal. */
         private int deferred;
@@ -412,6 +436,7 @@ public final class BiomeRuleEngine {
                 zoneIds.put(entry.getKey(), nextId);
                 nextId++;
             }
+            provinceWeights = registry.provinceWeightTable();
             compiled = new Compiled(zoneIds, zones);
             return compiled;
         }
@@ -485,7 +510,7 @@ public final class BiomeRuleEngine {
                 continue;
             }
             if (matches == 2) {
-                float firstKey = selectionKey(firstIndex, firstRarity, worldX, worldZ);
+                float firstKey = selectionKey(firstIndex, provinceWeight(firstIndex, firstRarity, scratch), worldX, worldZ);
                 if (firstOverride) {
                     bestOverrideKey = firstKey;
                     overrideWinner = firstIndex;
@@ -496,7 +521,7 @@ public final class BiomeRuleEngine {
             }
 
             short index = zone.biomeIndex[rule];
-            float key = selectionKey(index, zone.rarity[rule], worldX, worldZ);
+            float key = selectionKey(index, provinceWeight(index, zone.rarity[rule], scratch), worldX, worldZ);
             if (zone.override[rule]) {
                 if (key > bestOverrideKey) {
                     bestOverrideKey = key;
@@ -512,6 +537,16 @@ public final class BiomeRuleEngine {
         if (matches == 1) return firstIndex;
         if (overrideWinner >= 0) return overrideWinner;
         return winner;
+    }
+
+    /** A rule's weight scaled by its biome's multiplier in the pixel's (soft) province. */
+    private float provinceWeight(short biomeIndex, float rarity, Scratch scratch) {
+        float p0 = scratch.province0;
+        if (Float.isNaN(p0)) return rarity;
+        float[] table = provinceWeights;
+        int at = biomeIndex * 3;
+        if (table == null || at < 0 || at + 2 >= table.length) return rarity;
+        return rarity * (p0 * table[at] + scratch.province1 * table[at + 1] + scratch.province2 * table[at + 2]);
     }
 
     /**

@@ -84,30 +84,56 @@ public final class LocalTerrainProvider {
         this.pipeline = new WorldPipeline(seed, models);
     }
 
+    /**
+     * Signalled by the first {@link #init}. Worldgen threads can ask for terrain while the world is
+     * still being constructed (vanilla computes stronghold ring positions asynchronously, which
+     * samples biomes), before the server thread has passed the world seed in. They wait here
+     * instead of building a provider for seed 0: when that race was lost the whole session
+     * generated seed-0 terrain, so chunks from different sessions of one world did not match.
+     */
+    private static final java.util.concurrent.CountDownLatch SEED_READY = new java.util.concurrent.CountDownLatch(1);
+    private static final long SEED_WAIT_SECONDS = 120;
+
     /** Seed is 64-bit world seed. Creates provider once; later worlds only update seed and clear caches (lightweight). */
-    public static synchronized void init(long seed) {
+    public static void init(long seed) {
         PipelineModels.awaitLoad();
         PipelineModels models = PipelineModels.getInstance();
         if (models == null) throw new IllegalStateException("PipelineModels failed to load");
-        if (INSTANCE == null) {
-            INSTANCE = new LocalTerrainProvider(seed, models);
-            instanceSeed = seed;
-        } else if (instanceSeed != seed) {
-            INSTANCE.pipeline.setSeed(seed);
-            instanceSeed = seed;
-            CACHE.clear();
-            PENDING.clear();
+        synchronized (INIT_LOCK) {
+            LOG.info("Terrain pipeline seed {} (provider {})", seed, INSTANCE == null ? "new" : "seed " + instanceSeed);
+            if (INSTANCE == null) {
+                INSTANCE = new LocalTerrainProvider(seed, models);
+                instanceSeed = seed;
+            } else if (instanceSeed != seed) {
+                INSTANCE.pipeline.setSeed(seed);
+                instanceSeed = seed;
+                CACHE.clear();
+                PENDING.clear();
+                synchronized (APPROXIMATE_CACHE) {
+                    APPROXIMATE_CACHE.clear();
+                }
+            }
         }
+        SEED_READY.countDown();
     }
 
     public static LocalTerrainProvider getInstance() {
         if (INSTANCE != null) return INSTANCE;
+
+        try {
+            if (SEED_READY.await(SEED_WAIT_SECONDS, java.util.concurrent.TimeUnit.SECONDS) && INSTANCE != null) {
+                return INSTANCE;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
 
         synchronized(INIT_LOCK) {
             if (INSTANCE != null) return INSTANCE;
             PipelineModels.awaitLoad();
             PipelineModels models = PipelineModels.getInstance();
             if (models == null) throw new IllegalStateException("PipelineModels failed to load");
+            LOG.warn("No world seed after {} s; terrain uses seed 0 until a world loads", SEED_WAIT_SECONDS);
             INSTANCE = new LocalTerrainProvider(0L, models);
             instanceSeed = 0L;
         }

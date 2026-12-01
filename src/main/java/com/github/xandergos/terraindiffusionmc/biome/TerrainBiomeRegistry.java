@@ -310,6 +310,22 @@ public final class TerrainBiomeRegistry {
      * always covers every currently registered settlement, including custom catalogs
      * (config-dir overrides or mod {@link #register}) that go beyond the bundled default.
      */
+    /**
+     * Province weight multipliers by biome index, {@code [index * 3 + province]}. Flattened so the
+     * rule engine's hot path reads three floats without a lookup.
+     */
+    public float[] provinceWeightTable() {
+        float[] table = new float[indexUpperBound * 3];
+        java.util.Arrays.fill(table, 1f);
+        for (TerrainBiomeSettlement settlement : all()) {
+            int index = settlement.index();
+            if (index < 0 || index >= indexUpperBound) continue;
+            float[] weights = settlement.provinceWeights();
+            System.arraycopy(weights, 0, table, index * 3, 3);
+        }
+        return table;
+    }
+
     public int indexUpperBound() {
         return indexUpperBound;
     }

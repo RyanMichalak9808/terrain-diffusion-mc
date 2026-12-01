@@ -56,6 +56,15 @@ public final class TerrainBiomeSettlement {
     @SerializedName("rules")
     private List<TerrainBiomeRule> rules;
 
+    /**
+     * Optional weight multipliers in the three macro-regional provinces (Wildwood, Heartland,
+     * Highlands), applied to this biome's {@code rarity} wherever it competes with other eligible
+     * biomes. Absent means 1 everywhere. Climate still decides which biomes are eligible; the
+     * provinces only tilt which of the eligible ones a region favours.
+     */
+    @SerializedName("provinceWeights")
+    private float[] provinceWeights;
+
     /** No-arg constructor kept for Gson (which uses Unsafe and never actually calls it). */
     public TerrainBiomeSettlement() {
     }
@@ -109,6 +118,16 @@ public final class TerrainBiomeSettlement {
     public boolean canGenerateOverworld() { return canGenerateOverworld; }
     public List<String> requiredMods() { return requiredMods != null ? requiredMods : List.of(); }
     public List<TerrainBiomeRule> rules() { return rules != null ? rules : List.of(); }
+    /** Province multipliers, always three entries (1 where the catalog gives none). */
+    public float[] provinceWeights() {
+        float[] out = {1f, 1f, 1f};
+        if (provinceWeights != null) {
+            for (int i = 0; i < Math.min(3, provinceWeights.length); i++) {
+                out[i] = Math.max(0.01f, provinceWeights[i]);
+            }
+        }
+        return out;
+    }
 
     /** Whether every mod this biome requires is installed. */
     public boolean isAvailable() {

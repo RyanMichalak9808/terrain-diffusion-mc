@@ -7,6 +7,7 @@
     "BiomeMixin",
     "ChunkGeneratorMixin",
     "FarLookupHeightMixin",
+    "MinecartSpeedMixin",
     "MinecraftServerMixin",
     "NoiseBasedChunkGeneratorMixin",
     "UnderlandsDecorationMixin",
