@@ -11,7 +11,7 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 - Optional: Distant Horizons 3.3+; td-vanilla-structures (Vast Structures 1.0.5) for extra structures
 
 ## Downloads
-In `releases/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
+In `releases/3.5.1/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
 - Windows: run `get-3.5.1-cuda-jar.bat` (NVIDIA) or `get-3.5.1-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
 - Linux/macOS: `join-3.5.1-jars.sh`, then check the jar against `SHA256SUMS-3.5.1.txt`.
 
