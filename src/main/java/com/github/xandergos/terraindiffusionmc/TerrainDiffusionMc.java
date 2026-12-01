@@ -10,6 +10,7 @@ import com.github.xandergos.terraindiffusionmc.world.TerrainSurfaceLevelFunction
 import com.github.xandergos.terraindiffusionmc.world.NoiseCavesFlagDensityFunction;
 import com.github.xandergos.terraindiffusionmc.world.ScaledCarvers;
 import com.github.xandergos.terraindiffusionmc.world.WorldScaleManager;
+import com.github.xandergos.terraindiffusionmc.underlands.CaveEntrances;
 import com.github.xandergos.terraindiffusionmc.underlands.Turbine;
 import com.github.xandergos.terraindiffusionmc.underlands.UnderlandsDensityFunction;
 import com.github.xandergos.terraindiffusionmc.underlands.UnderlandsExclusionFunction;
@@ -106,6 +107,12 @@ public class TerrainDiffusionMc implements ModInitializer {
                         com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.turbineGpuBatch(),
                         com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.turbineBatchWindowMicros(),
                         com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.turbineGpuMinPoints()));
+        double entrances = com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.caveEntrances();
+        CaveEntrances.configure(entrances > 0 && com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.noiseCavesEnabled()
+                ? new CaveEntrances(Turbine.seed(), entrances,
+                        com.github.xandergos.terraindiffusionmc.world.TerrainColumns::surfaceY)
+                : null);
+        LOG.info("Cave entrances: {}", entrances > 0 ? "x" + entrances : "off");
     }
 
     /** Prints which inference backend is active so GPU setups can be checked in game or from the console. */

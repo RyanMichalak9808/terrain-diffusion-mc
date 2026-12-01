@@ -11,7 +11,8 @@ import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
  * channels in the material rule), usually over the same 4x8x4 cell grid of a chunk. The first
  * request computes all four channels for the whole grid in one batch and keeps them in a per-thread
  * cache, so later requests for another channel or a lower part of the column are copies. Points more
- * than 8 blocks above the local surface are never computed: there is nothing to carve there.</p>
+ * than 8 blocks above the local surface are never computed: there is nothing to carve there.
+ * Surface entrances ({@link CaveEntrances}) are cut into the cave channel right after Turbine.</p>
  */
 public final class UnderlandsFields {
     public static final int CAVE = 0, LODE = 1, KIND = 2, RIVER = 3;
@@ -29,7 +30,7 @@ public final class UnderlandsFields {
         float[][] values = new float[4][];
         // scratch
         float[] x = new float[0], y = new float[0], z = new float[0], s = new float[0];
-        int[] index = new int[0];
+        int[] index = new int[0], bx = new int[0], bz = new int[0];
     }
 
     public static void fill(int channel, DensityBuffer output, DensityVolume volume) {
@@ -85,6 +86,8 @@ public final class UnderlandsFields {
             cache.z = new float[total];
             cache.s = new float[total];
             cache.index = new int[total];
+            cache.bx = new int[total];
+            cache.bz = new int[total];
         }
         int n = 0;
         TerrainColumns.Cursor cursor = new TerrainColumns.Cursor();
@@ -108,6 +111,8 @@ public final class UnderlandsFields {
                     cache.z[n] = wz;
                     cache.s[n] = surface;
                     cache.index[n] = idx;
+                    cache.bx[n] = bx;
+                    cache.bz[n] = bz;
                     n++;
                 }
             }
@@ -115,6 +120,9 @@ public final class UnderlandsFields {
         if (n > 0) {
             float[][] out = new float[4][n];
             Turbine.evaluate(n, cache.x, cache.y, cache.z, cache.s, out);
+            // Surface entrances: a separate Java step after Turbine, so both back ends agree.
+            CaveEntrances entrances = CaveEntrances.current();
+            if (entrances != null) entrances.carve(n, cache.bx, cache.y, cache.bz, cache.s, out[0], null);
             for (int i = 0; i < n; i++) {
                 int idx = cache.index[i];
                 cache.values[0][idx] = out[0][i];
@@ -135,6 +143,10 @@ public final class UnderlandsFields {
         Turbine.evaluateJava(seed, 1,
                 new float[]{Math.floorMod(x, UnderlandsProgram.WRAP)}, new float[]{y},
                 new float[]{Math.floorMod(z, UnderlandsProgram.WRAP)}, new float[]{surface}, out);
+        CaveEntrances entrances = CaveEntrances.current();
+        if (entrances != null) {
+            entrances.carve(1, new int[]{x}, new float[]{y}, new int[]{z}, new float[]{surface}, out[0], null);
+        }
         return new float[]{out[0][0], out[1][0], out[2][0], out[3][0]};
     }
 }

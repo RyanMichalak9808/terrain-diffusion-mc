@@ -110,6 +110,133 @@ public final class UnderlandsKernelCheck {
         }
     }
 
+    /** Synthetic rolling hills with a ridge, in 2-D, for the entrance preview. */
+    static int hills(int x, int z, int scale) {
+        double s = 90 + 14 * scale * (Math.sin(x / 70.0) * Math.cos(z / 90.0)) + 6 * Math.sin((x + z) / 31.0)
+                + 30 * scale * Math.max(0, Math.sin(x / 400.0 + z / 650.0));
+        return (int) Math.floor(s);
+    }
+
+    /**
+     * Writes, per scale (2, 4, 6), a vertical section along the heading of the first sloped tunnel,
+     * sinkhole and ravine mouth found over synthetic hills, with the full cave field (Turbine plus
+     * entrances), and a top-down map of where the surface is open. 2 px per block.
+     */
+    static void entrancesPreview(Path dir) throws Exception {
+        Files.createDirectories(dir);
+        for (int scale : new int[]{2, 4, 6}) {
+            UnderlandsLayout layout = UnderlandsLayout.of(scale, UnderlandsLayout.minYForScale(scale));
+            UnderlandsSeed seed = new UnderlandsSeed(12345L, layout, true);
+            final int sc = scale;
+            CaveEntrances ent = new CaveEntrances(seed, 1.0, (x, z) -> hills(x, z, sc));
+            java.util.Map<CaveEntrances.Kind, CaveEntrances.Site> pick = new java.util.EnumMap<>(CaveEntrances.Kind.class);
+            int cells = 0, withSite = 0;
+            for (int cz = 0; cz < 40 && pick.size() < 3; cz++) {
+                for (int cx = 0; cx < 40; cx++) {
+                    cells++;
+                    CaveEntrances.Site site = ent.site(cx, cz);
+                    if (site == null) continue;
+                    withSite++;
+                    pick.putIfAbsent(site.kind, site);
+                }
+            }
+            System.out.printf("scale %d: %d of %d cells have an entrance%n", scale, withSite, cells);
+            for (CaveEntrances.Site site : pick.values()) {
+                System.out.println("  " + site.describe());
+                section(dir, layout, seed, ent, site, sc);
+                topDown(dir, layout, seed, ent, site, sc);
+            }
+        }
+    }
+
+    private static float[] field(UnderlandsSeed seed, CaveEntrances ent, int n, int[] bx, float[] y, int[] bz, float[] s) {
+        float[] fx = new float[n], fz = new float[n];
+        for (int i = 0; i < n; i++) {
+            fx[i] = Math.floorMod(bx[i], UnderlandsProgram.WRAP);
+            fz[i] = Math.floorMod(bz[i], UnderlandsProgram.WRAP);
+        }
+        float[][] out = new float[4][n];
+        Turbine.evaluateJava(seed, n, fx, y, fz, s, out);
+        ent.carve(n, bx, y, bz, s, out[0], null);
+        return out[0];
+    }
+
+    private static void section(Path dir, UnderlandsLayout layout, UnderlandsSeed seed, CaveEntrances ent,
+                                CaveEntrances.Site site, int scale) throws Exception {
+        int back = site.kind == CaveEntrances.Kind.RAVINE ? Math.round(site.halfLength()) + 24 : 40;
+        int[][] cols = site.sectionColumns(back, site.kind == CaveEntrances.Kind.RAVINE ? 24 : 40);
+        int top = (int) site.anchorY + 40, bottom = (int) (site.anchorY - site.depth) - 40;
+        for (int[] c : cols) top = Math.max(top, hills(c[0], c[1], scale) + 8);
+        int w = cols.length, h = top - bottom, n = w * h;
+        int[] bx = new int[n], bz = new int[n];
+        float[] y = new float[n], s = new float[n];
+        for (int t = 0, i = 0; t < w; t++) {
+            int x = cols[t][0], z = cols[t][1];
+            for (int yy = 0; yy < h; yy++, i++) {
+                bx[i] = x;
+                bz[i] = z;
+                y[i] = top - 1 - yy;
+                s[i] = hills(x, z, scale);
+            }
+        }
+        float[] cave = field(seed, ent, n, bx, y, bz, s);
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w * 2, h * 2, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        for (int t = 0, i = 0; t < w; t++) {
+            for (int yy = 0; yy < h; yy++, i++) {
+                int rgb;
+                if (y[i] > s[i]) rgb = 0xA8CCEE;
+                else if (cave[i] < 0) rgb = 0x0A0A0A;
+                else if (y[i] > s[i] - 4) rgb = 0x5C8A3A;
+                else {
+                    int shade = 0x80 + ((int) y[i] & 1) * 4;
+                    rgb = (shade << 16) | (shade << 8) | shade;
+                }
+                for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) img.setRGB(t * 2 + a, yy * 2 + b, rgb);
+            }
+        }
+        Path file = dir.resolve(String.format("entrance_scale%d_%s_section.png", scale, site.kind.name().toLowerCase()));
+        javax.imageio.ImageIO.write(img, "png", file.toFile());
+        System.out.println("  wrote " + file);
+    }
+
+    private static void topDown(Path dir, UnderlandsLayout layout, UnderlandsSeed seed, CaveEntrances ent,
+                                CaveEntrances.Site site, int scale) throws Exception {
+        int half = (int) Math.max(48, site.depth * 1.3f + 24), size = half * 2, depthMax = 120;
+        int x0 = Math.round(site.mouthX) - half, z0 = Math.round(site.mouthZ) - half;
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(size * 3, size * 3, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        int n = size * depthMax;
+        int[] bx = new int[n], bz = new int[n];
+        float[] y = new float[n], s = new float[n];
+        for (int dz = 0; dz < size; dz++) {
+            for (int dx = 0, i = 0; dx < size; dx++) {
+                int x = x0 + dx, z = z0 + dz, surf = hills(x, z, scale);
+                for (int d = 0; d < depthMax; d++, i++) {
+                    bx[i] = x;
+                    bz[i] = z;
+                    y[i] = surf - d;
+                    s[i] = surf;
+                }
+            }
+            float[] cave = field(seed, ent, n, bx, y, bz, s);
+            for (int dx = 0; dx < size; dx++) {
+                int open = 0;
+                while (open < depthMax && cave[dx * depthMax + open] < 0) open++;
+                int surf = (int) s[dx * depthMax];
+                int rgb;
+                if (open > 3) {
+                    int v = Math.max(0, 200 - open * 2);
+                    rgb = (v / 3 << 16) | (v / 3 << 8) | v;
+                } else {
+                    int v = 90 + Math.floorMod(surf * 3, 120);
+                    rgb = (v / 2 << 16) | (v << 8) | (v / 2);
+                }
+                for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) img.setRGB(dx * 3 + a, dz * 3 + b, rgb);
+            }
+        }
+        Path file = dir.resolve(String.format("entrance_scale%d_%s_top.png", scale, site.kind.name().toLowerCase()));
+        javax.imageio.ImageIO.write(img, "png", file.toFile());
+    }
+
     public static void main(String[] args) throws Exception {
         int batch = 32768;
         System.out.println("Underlands kernel: " + Turbine.PROGRAM.nodes().size() + " nodes, "
@@ -119,6 +246,10 @@ public final class UnderlandsKernelCheck {
             Files.createDirectories(out.toAbsolutePath().getParent());
             Files.write(out, OnnxGraphWriter.write(Turbine.PROGRAM, batch));  // conventionally named turbine_v1.onnx
             System.out.println("Wrote graph to " + out.toAbsolutePath());
+        }
+        if (args.length > 2 && args[1].equals("entrances")) {
+            entrancesPreview(Path.of(args[2]));
+            return;
         }
         if (args.length > 2 && args[1].equals("preview")) {
             preview(Path.of(args[2]));

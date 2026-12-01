@@ -26,6 +26,7 @@ Turbocharged Terrain Diffusion (TTD) is a Fabric mod built on [Terrain Diffusion
 ### The Underlands and caves
 - **Deeper worlds:** the bottom of the world is Y -64 at scale 1, -144 at scale 2, -304 at scale 4 and -464 at scale 6.
 - **Caves sized by the rock above them:** none right under the surface, then small, medium and large caves the deeper you go. Some regions have rounded caverns, others stacked horizontal galleries, and some stay solid, so caves come in clusters.
+- **Cave entrances:** sloped tunnels into hillsides, sinkholes and short ravines lead down from the surface into the caves, so you can find them without digging.
 - **The Underlands:** a giant cavern band at the bottom of the world with a floor that follows the land above, islands, arches, lava rivers, lush, dripstone and deep dark grottos, and natural lighting.
 - Vanilla worm caves and canyons are off by default (you can turn them back on).
 
@@ -168,6 +169,7 @@ Settings are in `config/terrain-diffusion-mc.properties`, created on the first l
 | `inference.offload_models` | `true` | Unload idle models from VRAM. Set to `false` with 2.5 GB+ free VRAM for faster generation. |
 | `explorer.port` | `19801` | Port for the `/td-explore` map. |
 | `caves.noise_caves` | `true` | The underlands cave system. |
+| `caves.entrances` | `1.0` | How often surface cave entrances appear (0 = off, up to 2.5). |
 | `caves.vanilla_carvers` | `false` | Turn vanilla worm caves and canyons back on. |
 | `ores.vanilla_blobs` | `reduced` | Vanilla's small ore blobs: `keep`, `reduced` (one in four kept) or `off`. |
 | `worldgen.provinces` | `true` | Wildwood, Heartland and Highlands provinces. |

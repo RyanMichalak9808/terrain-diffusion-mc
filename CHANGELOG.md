@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.5.2 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.5.3 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -14,6 +14,17 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 In `releases/3.5.1/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
 - Windows: run `get-3.5.1-cuda-jar.bat` (NVIDIA) or `get-3.5.1-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
 - Linux/macOS: `join-3.5.1-jars.sh`, then check the jar against `SHA256SUMS-3.5.1.txt`.
+
+## 3.5.3: Surface cave entrances
+- Caves now have real ways in from the surface. About one in three 128x128 block areas of dry land gets one of:
+  - **Sloped tunnel:** a wide mouth on a hillside that runs uphill into the rock at 25 to 35 degrees (about 9 blocks across at scale 2, 12 at scale 6).
+  - **Sinkhole:** a funnel-shaped pit that narrows into a slightly leaning shaft.
+  - **Ravine mouth:** a short, V-shaped slot open to the sky, deepest in the middle and tapering out at both ends.
+- Each entrance is aimed at the first real cave below it, so it usually joins the cave system; if there is none in reach it ends in a small chamber. The same seed always gives the same entrances.
+- No entrances on beaches, under rivers or under the sea, so water never drains into them. Deep entrances below sea level can meet flooded cave pockets, like other caves.
+- New setting `caves.entrances` (1 default, 0 off, up to 2.5). Only new chunks are affected.
+- New operator command `/td-entrances <x> <z> <radius> [render]` lists nearby entrances and can render a section and a top-down map of each to `ttd-slices/`.
+- The entrances are a separate Java step after Turbine. The Turbine GPU kernel is unchanged and still bit-identical to the Java fallback.
 
 ## 3.5.2: Voxy support
 - Optional bridge: with Voxy installed in single player (or as a LAN host), TTD fills Voxy's far LODs straight from the terrain model around each player, out to 128 chunks by default. Surface only (no caves, trees or structures); chunks Voxy already holds are never overwritten, and real chunks replace the LODs as you get close.

@@ -102,6 +102,14 @@ public final class TerrainDiffusionConfig {
     }
 
     /**
+     * How often surface cave entrances (sloped tunnels, sinkholes, ravine mouths) cut down into the
+     * first cave tier. 1 is the default, 0 turns them off, 2.5 is the most.
+     */
+    public static double caveEntrances() {
+        return Math.max(0, Math.min(2.5, readDouble("caves.entrances", 1.0)));
+    }
+
+    /**
      * Whether carvers (vanilla worm caves and canyons, and other mods' carvers) run in Terrain
      * Diffusion worlds at all. Off by default: the underlands field shapes the whole underground.
      */

@@ -28,6 +28,8 @@ import java.util.TreeMap;
  * <ul>
  *   <li>{@code /td-slice <x|z> <at> <from> <to>}: renders a vertical cross-section of generated
  *   terrain to {@code ttd-slices/} as a PNG (ores and lights highlighted).</li>
+ *   <li>{@code /td-entrances <x> <z> <radius> [render]}: lists surface cave entrances nearby and,
+ *   with {@code render}, writes a section along each one's heading and a top-down hole map.</li>
  *   <li>{@code /td-scan <centerX> <centerZ> <radiusChunks>}: counts caves, ores, host rock, lights
  *   and lava, and checks that ocean floors have a solid roof and the floor buffer is intact.</li>
  * </ul>
@@ -48,6 +50,12 @@ public final class UnderlandsDebugCommands {
                         .then(Commands.argument("z", IntegerArgumentType.integer())
                                 .then(Commands.argument("radius", IntegerArgumentType.integer(64, 16384))
                                         .executes(UnderlandsDebugCommands::peak)))));
+        dispatcher.register(Commands.literal("td-entrances").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .then(Commands.argument("x", IntegerArgumentType.integer())
+                        .then(Commands.argument("z", IntegerArgumentType.integer())
+                                .then(Commands.argument("radius", IntegerArgumentType.integer(16, 4096))
+                                        .executes(ctx -> entrances(ctx, false))
+                                        .then(Commands.literal("render").executes(ctx -> entrances(ctx, true)))))));
         dispatcher.register(Commands.literal("td-scan").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.argument("x", IntegerArgumentType.integer())
                         .then(Commands.argument("z", IntegerArgumentType.integer())
@@ -95,6 +103,110 @@ public final class UnderlandsDebugCommands {
             return 0;
         }
         return 1;
+    }
+
+    /**
+     * Lists the surface entrances near a point. With {@code render}, also writes two PNGs per
+     * entrance (up to 6): a vertical section along its heading, and a top-down map where open
+     * holes are shaded by how far down they stay open.
+     */
+    private static int entrances(CommandContext<CommandSourceStack> ctx, boolean render) {
+        CaveEntrances e = CaveEntrances.current();
+        if (e == null) {
+            ctx.getSource().sendFailure(Component.literal("cave entrances are off (caves.entrances=0) or no world is loaded"));
+            return 0;
+        }
+        int x = IntegerArgumentType.getInteger(ctx, "x"), z = IntegerArgumentType.getInteger(ctx, "z");
+        int r = IntegerArgumentType.getInteger(ctx, "radius");
+        java.util.List<CaveEntrances.Site> sites = new java.util.ArrayList<>();
+        for (int cz = Math.floorDiv(z - r, CaveEntrances.CELL); cz <= Math.floorDiv(z + r, CaveEntrances.CELL); cz++) {
+            for (int cx = Math.floorDiv(x - r, CaveEntrances.CELL); cx <= Math.floorDiv(x + r, CaveEntrances.CELL); cx++) {
+                CaveEntrances.Site s = e.site(cx, cz);
+                if (s != null && Math.abs(s.mouthX - x) <= r && Math.abs(s.mouthZ - z) <= r) sites.add(s);
+            }
+        }
+        sites.sort(java.util.Comparator.comparingDouble(s -> Math.hypot(s.mouthX - x, s.mouthZ - z)));
+        StringBuilder sb = new StringBuilder("td-entrances: " + sites.size() + " within " + r + " blocks");
+        for (CaveEntrances.Site s : sites) sb.append('\n').append(s.describe());
+        String text = sb.toString();
+        ctx.getSource().sendSuccess(() -> Component.literal(text), false);
+        if (!render) return sites.size();
+        ServerLevel level = ctx.getSource().getServer().overworld();
+        File dir = new File(ctx.getSource().getServer().getServerDirectory().toAbsolutePath().toFile(), "ttd-slices");
+        dir.mkdirs();
+        int scale = UnderlandsLayout.current().scale();
+        for (int i = 0; i < Math.min(6, sites.size()); i++) {
+            CaveEntrances.Site s = sites.get(i);
+            String base = String.format("entrance_scale%d_%s_%d_%d", scale, s.kind.name().toLowerCase(),
+                    Math.round(s.mouthX), Math.round(s.mouthZ));
+            try {
+                ImageIO.write(entranceSection(level, s), "png", new File(dir, base + "_section.png"));
+                ImageIO.write(entranceTopDown(level, s), "png", new File(dir, base + "_top.png"));
+                ctx.getSource().sendSuccess(() -> Component.literal("Wrote " + base + "_{section,top}.png"), false);
+            } catch (Exception ex) {
+                ctx.getSource().sendFailure(Component.literal("render failed: " + ex));
+                return 0;
+            }
+        }
+        return sites.size();
+    }
+
+    /** Vertical section through the mouth along the entrance's heading, 2 px per block. */
+    private static BufferedImage entranceSection(ServerLevel level, CaveEntrances.Site s) {
+        int back = s.kind == CaveEntrances.Kind.RAVINE ? Math.round(s.halfLength()) + 24 : 40;
+        int[][] cols = s.sectionColumns(back, s.kind == CaveEntrances.Kind.RAVINE ? 24 : 40);
+        int top = (int) s.anchorY + 40, bottom = (int) (s.anchorY - s.depth) - 30;
+        for (int[] c : cols) top = Math.max(top, TerrainColumns.surfaceY(c[0], c[1]) + 8);
+        top = Math.min(top, level.getMaxY());
+        int w = cols.length, h = top - bottom;
+        BufferedImage img = new BufferedImage(w * 2, h * 2, BufferedImage.TYPE_INT_RGB);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int t = 0; t < w; t++) {
+            int x = cols[t][0], z = cols[t][1];
+            ChunkAccess chunk = level.getChunk(x >> 4, z >> 4, ChunkStatus.FULL, true);
+            int surface = TerrainColumns.surfaceY(x, z);
+            for (int y = bottom; y < top; y++) {
+                int rgb = color(chunk.getBlockState(pos.set(x, y, z)), y, surface, level, pos);
+                int py = (top - 1 - y) * 2, px = t * 2;
+                img.setRGB(px, py, rgb);
+                img.setRGB(px + 1, py, rgb);
+                img.setRGB(px, py + 1, rgb);
+                img.setRGB(px + 1, py + 1, rgb);
+            }
+        }
+        return img;
+    }
+
+    /** Top-down map around the mouth, 3 px per block: terrain shaded by height, holes by open depth. */
+    private static BufferedImage entranceTopDown(ServerLevel level, CaveEntrances.Site s) {
+        int half = (int) Math.max(48, s.depth * 1.3f + 24);
+        int size = half * 2;
+        BufferedImage img = new BufferedImage(size * 3, size * 3, BufferedImage.TYPE_INT_RGB);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        int x0 = Math.round(s.mouthX) - half, z0 = Math.round(s.mouthZ) - half;
+        for (int dz = 0; dz < size; dz++) {
+            for (int dx = 0; dx < size; dx++) {
+                int x = x0 + dx, z = z0 + dz;
+                ChunkAccess chunk = level.getChunk(x >> 4, z >> 4, ChunkStatus.FULL, true);
+                int surface = TerrainColumns.surfaceY(x, z);
+                int open = 0;
+                for (int y = surface; y > surface - 160; y--) {
+                    BlockState b = chunk.getBlockState(pos.set(x, y, z));
+                    if (!b.isAir() && !b.is(Blocks.CAVE_AIR) && !b.is(Blocks.WATER)) break;
+                    open++;
+                }
+                int rgb;
+                if (open > 3) {
+                    int v = Math.max(0, 200 - open * 3);
+                    rgb = (v / 3 << 16) | (v / 3 << 8) | v;
+                } else {
+                    int v = 90 + Math.floorMod(surface * 3, 120);
+                    rgb = (v / 2 << 16) | (v << 8) | (v / 2);
+                }
+                for (int a = 0; a < 3; a++) for (int b2 = 0; b2 < 3; b2++) img.setRGB(dx * 3 + a, dz * 3 + b2, rgb);
+            }
+        }
+        return img;
     }
 
     private static int color(BlockState s, int y, int surface, ServerLevel level, BlockPos pos) {
