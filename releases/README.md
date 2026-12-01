@@ -2,24 +2,31 @@
 
 Each release has its own folder. Inside it, a build that has several files (jar parts plus a download script) gets its own subfolder, such as `3.5.1/cuda/`. A build that is a single jar sits directly in the release folder.
 
-- [`3.5.1/`](3.5.1/): Minecraft 26.3 (current)
+- [`3.5.3/`](3.5.3/): Minecraft 26.3 (current)
+- [`3.5.2/`](3.5.2/): Minecraft 26.3
+- [`3.5.1/`](3.5.1/): Minecraft 26.3
 - [`2.2.0/`](2.2.0/): Minecraft 1.21.11 (old)
 
-## 3.5.1 for Minecraft 26.3 (current)
+## 3.5.3 for Minecraft 26.3 (current)
 
-Files are in [`3.5.1/`](3.5.1/): the CUDA and CPU builds each have their own subfolder ([`cuda/`](3.5.1/cuda/), [`cpu/`](3.5.1/cpu/)) with their parts and download script, and the single-file Windows jar sits directly in `3.5.1/`. Needs Fabric Loader 0.20.1+, Fabric API and **Java 25**. Each jar is split into parts because GitHub refuses files over 100 MB.
+Files are in [`3.5.3/`](3.5.3/): the CUDA and CPU builds each have their own subfolder ([`cuda/`](3.5.3/cuda/), [`cpu/`](3.5.3/cpu/)) with their parts and download script, and the single-file Windows jar sits directly in `3.5.3/`. Needs Fabric Loader 0.20.1+, Fabric API and **Java 25**. Each jar is split into parts because GitHub refuses files over 100 MB.
 
 **Windows:** download the script for the jar you want and double-click it. It downloads the parts, joins them and checks the result. The finished jar appears next to the script, ready for your `mods` folder.
 
 | Build | Script | Needs |
 |-------|--------|-------|
-| **CUDA** (NVIDIA, GTX 1070 / 10-series OK) | [`get-3.5.1-cuda-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.1/cuda/get-3.5.1-cuda-jar.bat) (4 parts, 374 MB) | CUDA 12.x + **cuDNN 8.9.7** on PATH, see [`CUDA_INSTALL.md`](../CUDA_INSTALL.md) |
-| **Windows** (DirectML, any modern GPU) | [`terrain-diffusion-mc-3.5.1-windows+26.3.jar`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.1/terrain-diffusion-mc-3.5.1-windows%2B26.3.jar) (single file, 14 MB, no script needed) | Nothing |
-| **CPU** (any machine, slower) | [`get-3.5.1-cpu-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.1/cpu/get-3.5.1-cpu-jar.bat) (2 parts, 102 MB) | Nothing |
+| **CUDA** (NVIDIA, GTX 1070 / 10-series OK) | [`get-3.5.3-cuda-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.3/cuda/get-3.5.3-cuda-jar.bat) (4 parts, 374 MB) | CUDA 12.x + **cuDNN 8.9.7** on PATH, see [`CUDA_INSTALL.md`](../CUDA_INSTALL.md) |
+| **Windows** (DirectML, any modern GPU) | [`terrain-diffusion-mc-3.5.3-windows+26.3.jar`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.3/terrain-diffusion-mc-3.5.3-windows%2B26.3.jar) (single file, 14 MB, no script needed) | Nothing |
+| **CPU** (any machine, slower) | [`get-3.5.3-cpu-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.3/cpu/get-3.5.3-cpu-jar.bat) (2 parts, 102 MB) | Nothing |
 
-**Linux/macOS, or if you cloned the repo:** run `3.5.1/join-3.5.1-jars.sh`. It joins whichever parts are present and checks them against [`SHA256SUMS-3.5.1.txt`](3.5.1/SHA256SUMS-3.5.1.txt).
+**Linux/macOS, or if you cloned the repo:** run `3.5.3/join-3.5.3-jars.sh`. It joins whichever parts are present and checks them against [`SHA256SUMS-3.5.3.txt`](3.5.3/SHA256SUMS-3.5.3.txt).
 
-3.5.1 replaces 3.5.0, which could hang world generation at scale 6.
+3.5.3 adds surface cave entrances (sloped tunnels, sinkholes and ravine mouths, setting `caves.entrances`).
+
+## Older 26.3 builds
+
+- [`3.5.2/`](3.5.2/): adds the optional Voxy bridge. Same layout as above: [`get-3.5.2-cuda-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.2/cuda/get-3.5.2-cuda-jar.bat), [`get-3.5.2-cpu-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.2/cpu/get-3.5.2-cpu-jar.bat), [`terrain-diffusion-mc-3.5.2-windows+26.3.jar`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.2/terrain-diffusion-mc-3.5.2-windows%2B26.3.jar), [`SHA256SUMS-3.5.2.txt`](3.5.2/SHA256SUMS-3.5.2.txt).
+- [`3.5.1/`](3.5.1/): scale 6 world-gen hang fix. [`get-3.5.1-cuda-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.1/cuda/get-3.5.1-cuda-jar.bat), [`get-3.5.1-cpu-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.1/cpu/get-3.5.1-cpu-jar.bat), [`terrain-diffusion-mc-3.5.1-windows+26.3.jar`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.1/terrain-diffusion-mc-3.5.1-windows%2B26.3.jar), [`SHA256SUMS-3.5.1.txt`](3.5.1/SHA256SUMS-3.5.1.txt).
 
 ## 2.2.0 for Minecraft 1.21.11 (old)
 

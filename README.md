@@ -6,15 +6,17 @@ This is a Minecraft Fabric mod integrating [Terrain Diffusion](https://github.co
 
 ## Downloads for this fork (GTX 1070 / GTX 10-series compatible)
 
-The current version on `master` is **3.5.1 for Minecraft 26.3** (Fabric Loader 0.20.1+, Fabric API, **Java 25**). The CUDA build still uses ONNX Runtime 1.18.0 (CUDA 12 + cuDNN 8), so it works on older NVIDIA cards such as the GTX 1070.
+The current version on `master` is **3.5.3 for Minecraft 26.3** (Fabric Loader 0.20.1+, Fabric API, **Java 25**). The CUDA build still uses ONNX Runtime 1.18.0 (CUDA 12 + cuDNN 8), so it works on older NVIDIA cards such as the GTX 1070.
 
 | Build | Jar | Setup |
 |-------|-----|-------|
-| **CUDA** (NVIDIA) | `terrain-diffusion-mc-3.5.1-cuda+26.3.jar` | CUDA 12.x + **cuDNN 8.9.7**, see [CUDA_INSTALL.md](CUDA_INSTALL.md) |
-| **Windows** (DirectML, any modern GPU) | [`terrain-diffusion-mc-3.5.1-windows+26.3.jar`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.1/terrain-diffusion-mc-3.5.1-windows%2B26.3.jar) | None |
-| **CPU** (any machine, slower) | `terrain-diffusion-mc-3.5.1-cpu+26.3.jar` | None |
+| **CUDA** (NVIDIA) | `terrain-diffusion-mc-3.5.3-cuda+26.3.jar` | CUDA 12.x + **cuDNN 8.9.7**, see [CUDA_INSTALL.md](CUDA_INSTALL.md) |
+| **Windows** (DirectML, any modern GPU) | [`terrain-diffusion-mc-3.5.3-windows+26.3.jar`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.3/terrain-diffusion-mc-3.5.3-windows%2B26.3.jar) | None |
+| **CPU** (any machine, slower) | `terrain-diffusion-mc-3.5.3-cpu+26.3.jar` | None |
 
-On Windows, download [`get-3.5.1-cuda-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.1/cuda/get-3.5.1-cuda-jar.bat) (or [`get-3.5.1-cpu-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.1/cpu/get-3.5.1-cpu-jar.bat)) and double-click it. It downloads the jar's parts from [`releases/3.5.1/`](releases/3.5.1/), joins them and checks the result. You can also build them yourself with `./gradlew build` (Java 25). Put the jar in your Minecraft `mods/` folder.
+On Windows, download [`get-3.5.3-cuda-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.3/cuda/get-3.5.3-cuda-jar.bat) (or [`get-3.5.3-cpu-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.5.3/cpu/get-3.5.3-cpu-jar.bat)) and double-click it. It downloads the jar's parts from [`releases/3.5.3/`](releases/3.5.3/), joins them and checks the result. You can also build them yourself with `./gradlew build` (Java 25). Put the jar in your Minecraft `mods/` folder.
+
+Earlier 26.3 builds (3.5.2 with the Voxy bridge, 3.5.1) are kept in [`releases/`](releases/README.md).
 
 The older 1.21.11 jars (mod 2.2.0) are still in [`releases/2.2.0/`](releases/2.2.0/) and on the [v1.0 release page](https://github.com/RyanMichalak9808/terrain-diffusion-mc/releases/tag/v1.0); their source is on the `cudnn-8.9-backup` branch.
 
