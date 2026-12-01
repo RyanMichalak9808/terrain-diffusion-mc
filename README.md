@@ -13,7 +13,7 @@ The current version on `master` is **3.5.0 for Minecraft 26.3** (Fabric Loader 0
 | **CUDA** (NVIDIA) | `terrain-diffusion-mc-3.5.0-cuda+26.3.jar` | CUDA 12.x + **cuDNN 8.9.7**, see [CUDA_INSTALL.md](CUDA_INSTALL.md) |
 | **CPU** (any machine, slower) | `terrain-diffusion-mc-3.5.0-cpu+26.3.jar` | None |
 
-Get the jars from the latest run of the **Build** workflow on the [Actions tab](https://github.com/RyanMichalak9808/terrain-diffusion-mc/actions), or build them yourself with `./gradlew build` (Java 25). Put the jar in your Minecraft `mods/` folder.
+On Windows, download [`get-3.5.0-cuda-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/get-3.5.0-cuda-jar.bat) (or [`get-3.5.0-cpu-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/get-3.5.0-cpu-jar.bat)) and double-click it. It downloads the jar's parts from [`releases/`](releases/), joins them and checks the result. You can also build them yourself with `./gradlew build` (Java 25). Put the jar in your Minecraft `mods/` folder.
 
 The older 1.21.11 jars (mod 2.2.0) are still in [`releases/`](releases/) and on the [v1.0 release page](https://github.com/RyanMichalak9808/terrain-diffusion-mc/releases/tag/v1.0); their source is on the `cudnn-8.9-backup` branch.
 

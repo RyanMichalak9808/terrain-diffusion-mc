@@ -1,6 +1,19 @@
 # Releases
 
-Prebuilt jars for Minecraft 1.21.11 (Fabric), mod version 2.2.0.
+## 3.5.0 for Minecraft 26.3 (current)
+
+Needs Fabric Loader 0.20.1+, Fabric API and **Java 25**. Each jar is split into parts because GitHub refuses files over 100 MB.
+
+**Windows:** download the script for the jar you want and double-click it. It downloads the parts, joins them and checks the result. The finished jar appears next to the script, ready for your `mods` folder.
+
+| Build | Script | Needs |
+|-------|--------|-------|
+| **CUDA** (NVIDIA, GTX 1070 / 10-series OK) | [`get-3.5.0-cuda-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/get-3.5.0-cuda-jar.bat) (4 parts, 374 MB) | CUDA 12.x + **cuDNN 8.9.7** on PATH, see [`CUDA_INSTALL.md`](../CUDA_INSTALL.md) |
+| **CPU** (any machine, slower) | [`get-3.5.0-cpu-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/get-3.5.0-cpu-jar.bat) (2 parts, 102 MB) | Nothing |
+
+**Linux/macOS, or if you cloned the repo:** run `./join-3.5.0-jars.sh` in this folder. It joins whichever parts are present and checks them against [`SHA256SUMS-3.5.0.txt`](SHA256SUMS-3.5.0.txt).
+
+## 2.2.0 for Minecraft 1.21.11 (old)
 
 ## `-windows` jar (DirectML, no setup)
 
