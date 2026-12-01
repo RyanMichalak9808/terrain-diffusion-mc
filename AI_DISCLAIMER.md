@@ -10,4 +10,4 @@ A few honest notes:
 - **No copied assets.** Other mods were used only as inspiration. Structures, models and code in this fork are original or come from openly licensed sources that are credited.
 - **Not official.** This fork isn't affiliated with or endorsed by the original authors or by Mojang/Microsoft.
 
-If you're the author of something referenced here and want changes, open an issue or contact me and I'll sort it out.
+If you're the author of something referenced here and want changes, contact me and I'll sort it out.
