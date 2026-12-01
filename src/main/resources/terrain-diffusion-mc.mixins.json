@@ -10,6 +10,7 @@
     "MinecartSpeedMixin",
     "MinecraftServerMixin",
     "NoiseBasedChunkGeneratorMixin",
+    "OverboostTrailMixin",
     "UnderlandsDecorationMixin",
     "UnderlandsFluidMixin",
     "VanillaOreBlobMixin"

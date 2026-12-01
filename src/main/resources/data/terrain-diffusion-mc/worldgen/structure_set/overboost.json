@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 1749203411,
+    "separation": 14,
+    "spacing": 40
+  },
+  "structures": [
+    { "structure": "terrain-diffusion-mc:overboost_cliffside_fortress", "weight": 1 },
+    { "structure": "terrain-diffusion-mc:overboost_mountain_temple", "weight": 1 },
+    { "structure": "terrain-diffusion-mc:overboost_valley_bridge", "weight": 1 },
+    { "structure": "terrain-diffusion-mc:overboost_underlands_ruin", "weight": 1 }
+  ]
+}

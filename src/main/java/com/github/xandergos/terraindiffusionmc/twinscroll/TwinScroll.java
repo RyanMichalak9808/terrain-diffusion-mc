@@ -3,6 +3,7 @@ package com.github.xandergos.terraindiffusionmc.twinscroll;
 import ai.onnxruntime.OrtSession;
 import ai.onnxruntime.providers.OrtCUDAProviderOptions;
 import com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig;
+import com.github.xandergos.terraindiffusionmc.overboost.Overboost;
 import com.github.xandergos.terraindiffusionmc.underlands.Turbine;
 
 /**
@@ -18,8 +19,8 @@ import com.github.xandergos.terraindiffusionmc.underlands.Turbine;
  * <ul>
  *   <li>{@link Channel#TURBINE} ({@code turbine_v1.onnx}): the per-chunk FP32 graph for 3D
  *   {@code cave_density} and the ore motherlode noise, see {@link Turbine}.</li>
- *   <li>{@link Channel#OVERBOOST} ({@code overboost_v1.onnx}): reserved for the Phase 4 mega-structure
- *   model. Nothing is loaded for it yet.</li>
+ *   <li>{@link Channel#OVERBOOST} ({@code overboost_v1.onnx}): the FP32 mega-structure blueprint model,
+ *   see {@link Overboost}. Loaded on first use, kept resident (never offloaded).</li>
  * </ul>
  */
 public final class TwinScroll {
@@ -30,7 +31,7 @@ public final class TwinScroll {
     /** The custom model channels TwinScroll routes. */
     public enum Channel {
         TURBINE("turbine_v1.onnx", "cave density and ore motherlode noise"),
-        OVERBOOST("overboost_v1.onnx", "mega-structure blueprints (reserved for Phase 4)");
+        OVERBOOST("overboost_v1.onnx", "mega-structure blueprints");
 
         public final String modelFile;
         public final String purpose;
@@ -68,6 +69,6 @@ public final class TwinScroll {
 
     /** One line for {@code /td-status}. */
     public static String status() {
-        return "twinscroll[turbine=" + Turbine.status() + " {" + Turbine.stats() + "}, overboost=reserved]";
+        return "twinscroll[turbine=" + Turbine.status() + " {" + Turbine.stats() + "}, overboost=" + Overboost.status() + " {" + Overboost.stats() + "}]";
     }
 }

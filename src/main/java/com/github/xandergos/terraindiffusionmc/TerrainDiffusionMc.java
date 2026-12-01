@@ -56,6 +56,7 @@ public class TerrainDiffusionMc implements ModInitializer {
         Registry.register(BuiltInRegistries.DENSITY_FUNCTION_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, "underlands"), UnderlandsDensityFunction.CODEC);
         Registry.register(BuiltInRegistries.DENSITY_FUNCTION_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, "underlands_exclusion"), UnderlandsExclusionFunction.CODEC);
         Registry.register(BuiltInRegistries.MATERIAL_RULE_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, "underlands"), UnderlandsMaterialRule.CODEC);
+        com.github.xandergos.terraindiffusionmc.overboost.OverboostRegistry.register();
 
         ModelAssetManager.ensureAssetsReady();
         PipelineModels.load();
@@ -72,6 +73,7 @@ public class TerrainDiffusionMc implements ModInitializer {
                 LocalTerrainProvider.init(world.getSeed());
                 ScaledCarvers.bindWorld(world);
                 configureUnderlands(world);
+                com.github.xandergos.terraindiffusionmc.overboost.OverboostSites.bind(world);
             }
         });
 
@@ -84,6 +86,7 @@ public class TerrainDiffusionMc implements ModInitializer {
                 com.github.xandergos.terraindiffusionmc.underlands.UnderlandsDebugCommands.register(dispatcher);
                 com.github.xandergos.terraindiffusionmc.regions.RegionDebugCommands.register(dispatcher);
                 com.github.xandergos.terraindiffusionmc.travel.TravelTestCommands.register(dispatcher);
+                com.github.xandergos.terraindiffusionmc.overboost.OverboostCommands.register(dispatcher);
         });
     }
 

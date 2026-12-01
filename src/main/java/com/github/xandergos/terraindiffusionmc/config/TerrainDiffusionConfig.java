@@ -199,6 +199,82 @@ public final class TerrainDiffusionConfig {
         return Math.max(0, readAliasedInt("twinscroll.turbine.gpu_min_points", "underlands.gpu_min_points", 512));
     }
 
+    // ---------------------------------------------------------------------
+    // Overboost (Phase 4): mega-structures and switchback trails
+    // ---------------------------------------------------------------------
+
+    /** Overboost mega-structures (and their trails) in new chunks. */
+    public static boolean overboostEnabled() {
+        return readBoolean("twinscroll.overboost.enabled", true);
+    }
+
+    /**
+     * Where the Overboost model runs: {@code auto} (GPU when {@code inference.device=gpu} and a
+     * CUDA/DirectML session loads, otherwise the CPU execution provider), {@code gpu} or {@code cpu}.
+     */
+    public static String overboostBackend() {
+        String v = readString("twinscroll.overboost.backend", "auto");
+        return v.equals("gpu") || v.equals("cpu") ? v : "auto";
+    }
+
+    /** Share of Overboost sites (0..1) that look for an underlands cavern instead of the surface. */
+    public static double overboostUnderlandsShare() {
+        return clampDouble(readDouble("twinscroll.overboost.underlands_share", 0.25), 0.0, 1.0);
+    }
+
+    /** Blueprints with fewer modules than this (after repair) are not built. */
+    public static int overboostMinModules() {
+        return Math.max(1, Math.min(200, readInt("twinscroll.overboost.min_modules", 20)));
+    }
+
+    /** Valley depth (blocks, rim to floor) that makes a site a valley bridge. */
+    public static int overboostBridgeMinDepth() {
+        return Math.max(4, readInt("twinscroll.overboost.bridge_min_depth", 18));
+    }
+
+    /** Height a summit must stand above the patch rim (blocks) for a mountain temple. */
+    public static int overboostPeakMinProminence() {
+        return Math.max(4, readInt("twinscroll.overboost.peak_min_prominence", 16));
+    }
+
+    /** Height change over 8 blocks (blocks) that counts as a cliff for a cliffside fortress. */
+    public static int overboostCliffMinStep() {
+        return Math.max(2, readInt("twinscroll.overboost.cliff_min_step", 8));
+    }
+
+    /** A* switchback trails from each surface mega-structure's gatehouse to a valley trailhead. */
+    public static boolean overboostTrails() {
+        return readBoolean("twinscroll.overboost.trails", true);
+    }
+
+    public static int overboostTrailMinRadius() {
+        return Math.max(32, Math.min(1024, readInt("twinscroll.overboost.trail_min_radius", 150)));
+    }
+
+    public static int overboostTrailMaxRadius() {
+        return Math.max(overboostTrailMinRadius(), Math.min(1024, readInt("twinscroll.overboost.trail_max_radius", 400)));
+    }
+
+    /** A* grid cell size in blocks (2 or 4). */
+    public static int overboostTrailGrid() {
+        return readInt("twinscroll.overboost.trail_grid", 4) <= 2 ? 2 : 4;
+    }
+
+    /** Hard grade ceiling for A* moves (rise over run); 0.4 is about 1 up per 2.5 forward. */
+    public static double overboostTrailMaxGrade() {
+        return clampDouble(readDouble("twinscroll.overboost.trail_max_grade", 0.4), 0.1, 1.0);
+    }
+
+    /** Extra cost multiplier at the grade ceiling; the penalty grows exponentially toward it. */
+    public static double overboostTrailSlopePenalty() {
+        return clampDouble(readDouble("twinscroll.overboost.trail_slope_penalty", 6.0), 0.0, 100.0);
+    }
+
+    /** Cost (in blocks of travel) of a 90 degree change of heading. */
+    public static double overboostTrailTurnPenalty() {
+        return clampDouble(readDouble("twinscroll.overboost.trail_turn_penalty", 12.0), 0.0, 100.0);
+    }
+
     /** Ore motherlodes, host rock and cave lighting from the underlands material rule. */
     public static boolean motherlodesEnabled() {
         return readBoolean("ores.motherlodes", true);

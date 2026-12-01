@@ -1,0 +1,8 @@
+{
+  "type": "terrain-diffusion-mc:overboost",
+  "theme": "cliffside_fortress",
+  "biomes": "#terrain-diffusion-mc:has_structure/overboost",
+  "spawn_overrides": {},
+  "step": "surface_structures",
+  "terrain_adaptation": "none"
+}
