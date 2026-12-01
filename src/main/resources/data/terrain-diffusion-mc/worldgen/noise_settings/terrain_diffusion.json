@@ -67,7 +67,7 @@
         "lode": {
           "type": "minecraft:interpolated",
           "cell_size_xz": 4,
-          "cell_size_y": 4,
+          "cell_size_y": 8,
           "input": {
             "type": "terrain-diffusion-mc:underlands",
             "channel": "lode"
@@ -76,7 +76,7 @@
         "lode_kind": {
           "type": "minecraft:interpolated",
           "cell_size_xz": 4,
-          "cell_size_y": 4,
+          "cell_size_y": 8,
           "input": {
             "type": "terrain-diffusion-mc:underlands",
             "channel": "lode_kind"
@@ -85,7 +85,7 @@
         "river": {
           "type": "minecraft:interpolated",
           "cell_size_xz": 4,
-          "cell_size_y": 4,
+          "cell_size_y": 8,
           "input": {
             "type": "terrain-diffusion-mc:underlands",
             "channel": "river"
