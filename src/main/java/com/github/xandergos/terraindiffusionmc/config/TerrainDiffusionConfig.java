@@ -153,6 +153,30 @@ public final class TerrainDiffusionConfig {
     }
 
     // ---------------------------------------------------------------------
+    // Voxy bridge (optional)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Whether TTD terrain is written straight into Voxy's LOD store when Voxy runs in the same game
+     * (single player, a LAN host, or a server with a server-side Voxy add-on). Off: no Voxy hooks,
+     * no tick listener and no LOD thread. Needs a restart to change.
+     */
+    public static boolean voxyEnabled() {
+        return readBoolean("voxy.enabled", true);
+    }
+
+    /** Cap on background threads building Voxy LODs from TTD terrain (1 to logical CPUs minus one). */
+    public static int voxyThreads() {
+        int max = Math.max(1, Runtime.getRuntime().availableProcessors() - 1);
+        return Math.max(1, Math.min(max, readInt("voxy.threads", 2)));
+    }
+
+    /** How far out, in chunks, TTD fills Voxy LODs around each player (16 to 1024). */
+    public static int voxyRadiusChunks() {
+        return Math.max(16, Math.min(1024, readInt("voxy.radius", 128)));
+    }
+
+    // ---------------------------------------------------------------------
     // TwinScroll: custom TTD ONNX models (Turbine now, Overboost in Phase 4)
     // ---------------------------------------------------------------------
 

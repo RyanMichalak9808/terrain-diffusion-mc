@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.5.1 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.6.0 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -8,12 +8,17 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 - Minecraft **26.3**, Fabric Loader **0.20.1+**, Fabric API, **Java 25**
 - CUDA build: CUDA 12.x + **cuDNN 8.9.7**, the same as before (GTX 10-series works)
 - Server-side only: players with an unmodded (vanilla) client can join
-- Optional: Distant Horizons 3.3+; td-vanilla-structures (Vast Structures 1.0.5) for extra structures
+- Optional: Distant Horizons 3.3+; Voxy 0.2.20+ (single player / LAN host); td-vanilla-structures (Vast Structures 1.0.5) for extra structures
 
 ## Downloads
 In `releases/3.5.1/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
 - Windows: run `get-3.5.1-cuda-jar.bat` (NVIDIA) or `get-3.5.1-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
 - Linux/macOS: `join-3.5.1-jars.sh`, then check the jar against `SHA256SUMS-3.5.1.txt`.
+
+## 3.6.0: Voxy support
+- Optional bridge: with Voxy installed in single player (or as a LAN host), TTD fills Voxy's far LODs straight from the terrain model around each player, out to 128 chunks by default. Surface only (no caves, trees or structures); chunks Voxy already holds are never overwritten, and real chunks replace the LODs as you get close.
+- Voxy is client-only, so a dedicated server cannot feed it (vanilla clients are unaffected).
+- Settings: `voxy.enabled`, `voxy.threads`, `voxy.radius`. Commands: `/td-voxy status | replan | render`.
 
 ## 3.5.1: Scale 6 fix
 - Fixed: scale 6 worlds could hang chunk generation within a minute of exploring new terrain ("Requested chunk unavailable during world generation"). Underlands cave cells are back to 8 blocks tall.

@@ -16,6 +16,7 @@ def useCuda = project.hasProperty('useCuda') && project.property('useCuda').toSt
 def useDml = project.hasProperty('useDml') && project.property('useDml').toString().toLowerCase() == 'true'
 def useCpu = project.hasProperty('useCpu') && project.property('useCpu').toString().toLowerCase() == 'true'
 def withDh = project.hasProperty('withDh') && project.property('withDh').toString().toLowerCase() == 'true'
+def withVoxy = project.hasProperty('withVoxy') && project.property('withVoxy').toString().toLowerCase() == 'true'
 def withSourcesJar = project.hasProperty('withSourcesJar') && project.property('withSourcesJar').toString().toLowerCase() == 'true'
 
 if ([useCuda, useDml, useCpu].count { it } > 1) {
@@ -88,6 +89,12 @@ dependencies {
     compileOnly "maven.modrinth:distanthorizons:${project.distant_horizons_version}"
     if (withDh) {
         localRuntime "maven.modrinth:distanthorizons:${project.distant_horizons_version}"
+    }
+    // Optional Voxy bridge: compiled against Voxy (ARR, never bundled or copied), linked only when
+    // the voxy mod is loaded. -PwithVoxy=true puts Voxy on the dev runtime for headless tests.
+    compileOnly("maven.modrinth:voxy:${project.voxy_version}") { transitive = false }
+    if (withVoxy) {
+        localRuntime("maven.modrinth:voxy:${project.voxy_version}") { transitive = false }
     }
 
     if (useCuda) {
@@ -277,4 +284,15 @@ task underlandsKernelCheck(type: JavaExec, dependsOn: compileJava) {
     args layout.buildDirectory.file('underlands/ttd_underlands_field.onnx').get().asFile.absolutePath
     // -PkernelMode=stats prints distributions, -PkernelMode=preview writes cross-section PNGs.
     if (project.hasProperty('kernelMode')) args project.property('kernelMode'), layout.buildDirectory.dir('underlands').get().asFile.absolutePath
+}
+
+// Headless Voxy tests (-PwithVoxy=true): a dedicated server has no LWJGL, which Voxy's storage code
+// needs (the client ships it), so add LWJGL core to the dev server's classpath only.
+if (withVoxy) {
+    configurations { voxyServerTestRuntime }
+    dependencies {
+        voxyServerTestRuntime "org.lwjgl:lwjgl:3.4.1"
+        voxyServerTestRuntime "org.lwjgl:lwjgl:3.4.1:natives-linux"
+    }
+    tasks.matching { it.name == 'runServer' }.configureEach { classpath(configurations.voxyServerTestRuntime) }
 }

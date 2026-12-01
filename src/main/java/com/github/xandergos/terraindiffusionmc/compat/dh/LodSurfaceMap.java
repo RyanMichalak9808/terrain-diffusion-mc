@@ -22,11 +22,11 @@ import java.util.Map;
  * Noise patches smaller than a LOD cell (coarse dirt, granite blobs, badlands bands) are left out on
  * purpose. Snowy biomes use snow_block as a stand-in for grass with a snow layer.</p>
  */
-final class LodSurfaceMap {
-    static final String DEFAULT_SURFACE = "minecraft:grass_block";
-    static final String DEFAULT_UNDERWATER = "minecraft:dirt";
+public final class LodSurfaceMap {
+    public static final String DEFAULT_SURFACE = "minecraft:grass_block";
+    public static final String DEFAULT_UNDERWATER = "minecraft:dirt";
 
-    record Style(String surface, String underwater, boolean iceCover) {
+    public record Style(String surface, String underwater, boolean iceCover) {
     }
 
     private static final Map<String, Style> TABLE = new HashMap<>(96);
@@ -82,7 +82,7 @@ final class LodSurfaceMap {
         }
     }
 
-    static Style style(String biomeKey) {
+    public static Style style(String biomeKey) {
         Style s = biomeKey == null ? null : TABLE.get(biomeKey);
         return s != null ? s : new Style(DEFAULT_SURFACE, DEFAULT_UNDERWATER, false);
     }

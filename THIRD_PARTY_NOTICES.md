@@ -35,3 +35,7 @@ Ported from its Forge 1.20.1 code to Fabric 26.3 and Distant Horizons 3.3.4. The
 - `compat/dh/LodSurfaceMap.java` (from `dh/TdSurfaceBlockMap.java`)
 
 `compat/dh/DistantHorizonsBridge.java` and `compat/dh/LodExecutor.java` are new and MIT licensed like the rest of the mod. Distant Horizons itself (LGPL-3) is not bundled; the mod only compiles against its API.
+
+## Voxy
+
+`compat/voxy/` is original code (MIT, like the rest of the mod) that calls [Voxy](https://github.com/MCRcortex/voxy)'s ingest API at runtime when Voxy is installed. Voxy is All Rights Reserved; it is not bundled and none of its code or assets are copied. The mod only compiles against it.

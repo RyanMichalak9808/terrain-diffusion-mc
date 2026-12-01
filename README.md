@@ -116,6 +116,21 @@ With [Distant Horizons](https://modrinth.com/mod/distanthorizons) 3.3.x installe
 
 The bridge is ported from [Terrain Diffusion Horizons](https://github.com/LMaxRouterCN/terrain-diffusion-horizons) by LMaxRouterCN (MPL-2.0). The ported files in `compat/dh/` keep the MPL-2.0 license; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## Voxy (optional, 3.6.0)
+
+With [Voxy](https://modrinth.com/mod/voxy) 0.2.20+ installed, TTD fills Voxy's far LODs straight from the terrain model, ring by ring around each player, so distant mountains and coastlines show up without flying there or pregenerating chunks. Each LOD is the land shape and surface only: stone, a biome surface layer, sea water (ice on frozen water). Caves, trees, Overboost structures and trails are not in it, and no Turbine or Overboost work is done for it.
+
+- **Where it works:** Voxy is a client-side mod, so this works when Voxy runs in the same game as the world: **single player** and the **host of a LAN world**. On a dedicated server nothing happens (Voxy is not on the server, and vanilla clients are unaffected), unless a server-side Voxy add-on gives Voxy a store on the server. That case should work but is untested. Players joining a dedicated server with Voxy only see chunks they have loaded, as usual.
+- **Real chunks win:** a chunk Voxy already holds (one you have seen, or an LOD from an earlier session) is skipped, and chunks you load later replace the LOD.
+- `voxy.enabled=true` (default). `false` registers nothing and starts no threads.
+- `voxy.threads=2`: background threads building LODs. Tiles are queued behind real chunk generation.
+- `voxy.radius=128`: how far out, in chunks, LODs are filled (16 to 1024). It starts just past the server view distance.
+- `/td-status` and `/td-voxy status` show what was written. `/td-voxy render <x> <z> <radius>` saves a top-down picture of what Voxy holds to `ttd-dumps/`. `/td-voxy replan` re-checks every column.
+- If Voxy changes its internals and the bridge fails 32 times in a row, it stops and logs why; Voxy keeps working normally.
+- VRAM: Voxy's LOD meshes and TTD's CUDA models share the GPU. On an 8 GB card keep `inference.offload_models=true` (the default) and lower Voxy's render distance if the driver starts paging during fast flight.
+
+The bridge calls Voxy's ingest API at runtime only. Voxy (All Rights Reserved) is never bundled and none of its code is copied.
+
 ## Supported Minecraft versions
 
 The `master` branch of this fork targets **Minecraft 26.3** (Fabric loader 0.20.1+, Fabric API 0.167.0+26.3) and needs **Java 25**.
@@ -206,6 +221,10 @@ caves.reach_summits=true
 # Distant Horizons bridge (only does anything when Distant Horizons is installed).
 distant_horizons.enabled=true
 distant_horizons.threads=2
+# Voxy bridge (single player / LAN host, only does anything when Voxy is installed).
+voxy.enabled=true
+voxy.threads=2
+voxy.radius=128
 
 # TwinScroll (TTD's own GPU models) and its Turbine channel (caves and ores).
 twinscroll.device_id=0

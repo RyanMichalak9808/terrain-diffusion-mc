@@ -125,7 +125,7 @@ If the log says `LoadLibrary failed with error 126`, one of the CUDA or cuDNN fi
 | Command | What it does |
 |---|---|
 | `/td-explore` | Opens the terrain explorer. Prints a clickable link (default `http://localhost:19801`) to an interactive map of the world with biome, elevation, temperature and humidity layers. Click a spot to see its coordinates and copy a `/tp` command. The page only accepts connections from the computer the world is running on, so on a dedicated server it is for the host. |
-| `/td-status` | Shows which backend is generating terrain (CUDA, DirectML, CoreML or CPU), the Java version, world scale, height limit, spawn point, the state of the GPU models, and the Distant Horizons bridge. |
+| `/td-status` | Shows which backend is generating terrain (CUDA, DirectML, CoreML or CPU), the Java version, world scale, height limit, spawn point, the state of the GPU models, and the Distant Horizons and Voxy bridges. |
 
 ### Finding structures (operators)
 
@@ -178,6 +178,9 @@ Settings are in `config/terrain-diffusion-mc.properties`, created on the first l
 | `twinscroll.overboost.trails` | `true` | Switchback trails to mega-structures. |
 | `distant_horizons.enabled` | `true` | The Distant Horizons bridge (only active if DH is installed). |
 | `distant_horizons.threads` | `2` | How many background threads build DH LODs at once. |
+| `voxy.enabled` | `true` | The Voxy bridge (single player or LAN host, only active if Voxy is installed). |
+| `voxy.threads` | `2` | How many background threads build Voxy LODs at once. |
+| `voxy.radius` | `128` | How far out, in chunks, TTD fills Voxy LODs around each player. |
 
 ---
 
@@ -193,6 +196,7 @@ Settings are in `config/terrain-diffusion-mc.properties`, created on the first l
 
 ### Optional
 - **[Distant Horizons](https://www.curseforge.com/minecraft/mc-mods/distant-horizons)** 3.3 or newer: see mountain ranges and coastlines far beyond your render distance. TTD builds DH's far-away terrain straight from its terrain model, which is much faster than generating real chunks. Install it on the client (and on the server if you play multiplayer). Distant terrain shows the land shape and surface only, not caves, trees or structures. TTD works the same without it.
+- **[Voxy](https://modrinth.com/mod/voxy)** 0.2.20 or newer: in single player (or when hosting a LAN world), TTD fills Voxy's far-away terrain straight from its terrain model, so distant peaks appear without flying there. Voxy is client-only, so on a dedicated server it only shows chunks you have loaded. Land shape and surface only; real chunks replace it as you get close.
 
 ---
 
