@@ -136,7 +136,7 @@ public final class UnderlandsProgram {
 
         // ---- mountain interiors above sea level: passes and hollow halls ----
         V inside = b.clamp01(b.mul(b.sub(depth, 12f), 1f / 48));
-        V mountain = b.mul(b.sub(b.add(n[10], 0.42f), b.mul(inside, 0.3f)), 2.5f);
+        V mountain = b.mul(b.sub(b.add(n[10], 0.34f), b.mul(inside, 0.25f)), 2.5f);
         mountain = b.add(mountain, b.mul(b.max(b.sub(b.add(sea, 8f), y), 0f), 0.25f));
         mountain = b.add(mountain, b.mul(b.sub(1f, reach), 10f));
 

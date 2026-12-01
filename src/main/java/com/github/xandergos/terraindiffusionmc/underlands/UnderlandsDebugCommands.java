@@ -43,6 +43,11 @@ public final class UnderlandsDebugCommands {
                                 .then(Commands.argument("from", IntegerArgumentType.integer())
                                         .then(Commands.argument("to", IntegerArgumentType.integer())
                                                 .executes(UnderlandsDebugCommands::slice))))));
+        dispatcher.register(Commands.literal("td-peak").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .then(Commands.argument("x", IntegerArgumentType.integer())
+                        .then(Commands.argument("z", IntegerArgumentType.integer())
+                                .then(Commands.argument("radius", IntegerArgumentType.integer(64, 16384))
+                                        .executes(UnderlandsDebugCommands::peak)))));
         dispatcher.register(Commands.literal("td-scan").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.argument("x", IntegerArgumentType.integer())
                         .then(Commands.argument("z", IntegerArgumentType.integer())
@@ -111,10 +116,34 @@ public final class UnderlandsDebugCommands {
             if (path.contains("coal")) return 0x303030;
             return 0xFF00FF;
         }
-        if (s.is(Blocks.CALCITE)) return 0xF4F4F0;
+        if (s.is(Blocks.CALCITE)) return 0xFFB0E0;
+        if (s.is(Blocks.TUFF)) return 0x6A8A6A;
+        if (s.is(Blocks.SMOOTH_BASALT)) return 0x404050;
         if (path.contains("deepslate_brick") || path.contains("deepslate_tile") || path.contains("blackstone")) return 0x8040A0;
         MapColor mc = s.getMapColor(level, pos);
         return mc == null ? 0x707070 : mc.col;
+    }
+
+    /** Finds the highest terrain near a point from the coarse map (no chunks are generated). */
+    private static int peak(CommandContext<CommandSourceStack> ctx) {
+        int x0 = IntegerArgumentType.getInteger(ctx, "x"), z0 = IntegerArgumentType.getInteger(ctx, "z");
+        int r = IntegerArgumentType.getInteger(ctx, "radius");
+        int bestX = x0, bestZ = z0, best = Integer.MIN_VALUE;
+        com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider.beginFarLookup();
+        try {
+            int step = Math.max(16, r / 48);
+            for (int x = x0 - r; x <= x0 + r; x += step) {
+                for (int z = z0 - r; z <= z0 + r; z += step) {
+                    int y = TerrainColumns.surfaceY(x, z);
+                    if (y > best) { best = y; bestX = x; bestZ = z; }
+                }
+            }
+        } finally {
+            com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider.endFarLookup();
+        }
+        String text = "td-peak: highest coarse surface y=" + best + " at " + bestX + " " + bestZ;
+        ctx.getSource().sendSuccess(() -> Component.literal(text), false);
+        return 1;
     }
 
     private static int scan(CommandContext<CommandSourceStack> ctx) {

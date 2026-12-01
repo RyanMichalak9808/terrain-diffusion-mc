@@ -215,13 +215,6 @@ public class TerrainDiffusionBiomeSource extends BiomeSource {
         // Above the surface, and in the shallow band just below it, the surface biome applies.
         if (depthBelowSurface < CAVE_BIOME_MIN_DEPTH) return surfaceBiomeIndex;
 
-        // The deep dark belongs to the bottom of the world rather than to anything merely deep
-        // under tall terrain, so it needs both an absolute and a relative depth.
-        if (blockY < DEEP_DARK_MAX_Y && depthBelowSurface > DEEP_DARK_MIN_DEPTH
-                && regionNoise(DEEP_DARK_NOISE_SEED, blockX, blockZ) > DEEP_DARK_THRESHOLD) {
-            return TerrainBiomeCatalog.DEEP_DARK;
-        }
-
         // The underlands: big grotto regions, independent of the surface far above. Lush grottos
         // bring glow berries, moss and dripleaf; dripstone grottos their spikes; elsewhere the
         // surface biome carries down and the material rule lights the caverns with shroomlight.
@@ -231,7 +224,15 @@ public class TerrainDiffusionBiomeSource extends BiomeSource {
             float grotto = regionNoise(UNDERLANDS_NOISE_SEED, blockX, blockZ);
             if (grotto > 0.12f) return TerrainBiomeCatalog.LUSH_CAVES;
             if (grotto < -0.3f) return TerrainBiomeCatalog.DRIPSTONE_CAVES;
+            if (regionNoise(DEEP_DARK_NOISE_SEED, blockX, blockZ) > 0.3f) return TerrainBiomeCatalog.DEEP_DARK;
             return surfaceBiomeIndex;
+        }
+
+        // The deep dark belongs to the bottom of the world rather than to anything merely deep
+        // under tall terrain, so it needs both an absolute and a relative depth.
+        if (blockY < DEEP_DARK_MAX_Y && depthBelowSurface > DEEP_DARK_MIN_DEPTH
+                && regionNoise(DEEP_DARK_NOISE_SEED, blockX, blockZ) > DEEP_DARK_THRESHOLD) {
+            return TerrainBiomeCatalog.DEEP_DARK;
         }
 
         // Lush caves under humid surfaces; vanilla selects them on humidity >= 0.7.
