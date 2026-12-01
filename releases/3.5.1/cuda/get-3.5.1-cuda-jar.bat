@@ -4,7 +4,7 @@ rem Downloads (if needed) the parts of the 3.5.1 -cuda jar, joins them and check
 rem Double-click this file. The finished jar appears next to it.
 cd /d "%~dp0"
 set "JAR=terrain-diffusion-mc-3.5.1-cuda+26.3.jar"
-set "URL=https://raw.githubusercontent.com/RyanMichalak9808/terrain-diffusion-mc/master/releases/3.5.1/terrain-diffusion-mc-3.5.1-cuda%%2B26.3.jar"
+set "URL=https://raw.githubusercontent.com/RyanMichalak9808/terrain-diffusion-mc/master/releases/3.5.1/cuda/terrain-diffusion-mc-3.5.1-cuda%%2B26.3.jar"
 set "SHA=950ac712ea4dca0b471ef11e53a5242a1e2be07b78feca912033abda3e9d2c62"
 
 for %%P in (part0 part1 part2 part3) do (
