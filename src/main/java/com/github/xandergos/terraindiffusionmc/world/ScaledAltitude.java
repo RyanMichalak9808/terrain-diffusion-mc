@@ -15,10 +15,10 @@ public final class ScaledAltitude {
      * Maps a model altitude up into scaled world height, for content authored against a
      * vanilla-height world.
      *
-     * <p>Only altitudes above sea level move. Every scale keeps the same {@code min_y} of -64, so
-     * the underground is the same 127 blocks deep whatever the scale is, and stretching a
-     * below-sea-level altitude would push it through the world floor. This is therefore the
-     * inverse of {@link #equivalentY} above sea level and the identity at or below it.</p>
+     * <p>Only altitudes above sea level move. Below sea level the world grows downward by a fixed
+     * 80 blocks per scale step (see UnderlandsLayout), not proportionally, so content authored for
+     * the vanilla underground keeps its vanilla altitude. This is therefore the inverse of
+     * {@link #equivalentY} above sea level and the identity at or below it.</p>
      */
     public static int worldY(int modelY, int scale) {
         if (modelY <= SEA_LEVEL) return modelY;

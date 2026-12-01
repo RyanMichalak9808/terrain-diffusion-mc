@@ -215,6 +215,19 @@ public class TerrainDiffusionBiomeSource extends BiomeSource {
         // Above the surface, and in the shallow band just below it, the surface biome applies.
         if (depthBelowSurface < CAVE_BIOME_MIN_DEPTH) return surfaceBiomeIndex;
 
+        // The underlands: big grotto regions, independent of the surface far above. Lush grottos
+        // bring glow berries, moss and dripleaf; dripstone grottos their spikes; elsewhere the
+        // surface biome carries down and the material rule lights the caverns with shroomlight.
+        com.github.xandergos.terraindiffusionmc.underlands.UnderlandsLayout layout =
+                com.github.xandergos.terraindiffusionmc.underlands.UnderlandsLayout.current();
+        if (blockY >= layout.floorY() && blockY <= layout.topY() + 16) {
+            float grotto = regionNoise(UNDERLANDS_NOISE_SEED, blockX, blockZ);
+            if (grotto > 0.12f) return TerrainBiomeCatalog.LUSH_CAVES;
+            if (grotto < -0.3f) return TerrainBiomeCatalog.DRIPSTONE_CAVES;
+            if (regionNoise(DEEP_DARK_NOISE_SEED, blockX, blockZ) > 0.3f) return TerrainBiomeCatalog.DEEP_DARK;
+            return surfaceBiomeIndex;
+        }
+
         // The deep dark belongs to the bottom of the world rather than to anything merely deep
         // under tall terrain, so it needs both an absolute and a relative depth.
         if (blockY < DEEP_DARK_MAX_Y && depthBelowSurface > DEEP_DARK_MIN_DEPTH
@@ -253,6 +266,7 @@ public class TerrainDiffusionBiomeSource extends BiomeSource {
     private static final int LUSH_CAVES_NOISE_SEED = 91027;
     private static final float LUSH_CAVES_THRESHOLD = 0.10f;
     private static final int DRIPSTONE_NOISE_SEED = 33419;
+    private static final int UNDERLANDS_NOISE_SEED = 70411;
     private static final float DRIPSTONE_THRESHOLD = 0.25f;
 
     /**

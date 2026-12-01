@@ -27,11 +27,29 @@ public final class WorldScaleManager {
 
         if (!worldScaleSettingsState.hasExplicitScale()) {
             Integer pendingScale = WorldScaleSelectionState.consumePendingScale();
-            int resolvedScale = pendingScale != null ? pendingScale : DEFAULT_SCALE;
+            int resolvedScale = pendingScale != null ? pendingScale : scaleFromDimensionType(serverWorld);
             worldScaleSettingsState.setScale(resolvedScale);
         }
 
         currentScale = clampScale(worldScaleSettingsState.getScale());
+    }
+
+    /**
+     * A dedicated server picks its scale through the world preset
+     * ({@code level-type=terrain-diffusion-mc:terrain_diffusion_scale_N}), whose dimension type is
+     * {@code terrain_diffusion_scale_N}. Anything else gets the default scale.
+     */
+    private static int scaleFromDimensionType(ServerLevel serverWorld) {
+        String path = serverWorld.dimensionTypeRegistration().unwrapKey()
+                .map(key -> key.identifier().getPath()).orElse("");
+        int at = path.lastIndexOf("_scale_");
+        if (at >= 0) {
+            try {
+                return clampScale(Integer.parseInt(path.substring(at + 7)));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return DEFAULT_SCALE;
     }
 
     /**

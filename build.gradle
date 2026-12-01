@@ -251,3 +251,13 @@ String sha256Hex(byte[] fileBytes) {
 }
 
 apply from: 'gradle/gpu-guardrail.gradle'
+
+// Compares the underlands ONNX graph (ONNX Runtime CPU provider) with the Java fallback, bit for bit.
+task underlandsKernelCheck(type: JavaExec, dependsOn: compileJava) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.github.xandergos.terraindiffusionmc.underlands.UnderlandsKernelCheck'
+    jvmArgs '-Xmx4g'
+    args layout.buildDirectory.file('underlands/ttd_underlands_field.onnx').get().asFile.absolutePath
+    // -PkernelMode=stats prints distributions, -PkernelMode=preview writes cross-section PNGs.
+    if (project.hasProperty('kernelMode')) args project.property('kernelMode'), layout.buildDirectory.dir('underlands').get().asFile.absolutePath
+}

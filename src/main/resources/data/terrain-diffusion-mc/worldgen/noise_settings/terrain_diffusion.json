@@ -10,8 +10,8 @@
     }
   },
   "noise": {
-    "min_y": -64,
-    "height": 2096
+    "min_y": -464,
+    "height": 2496
   },
   "noise_router": {
     "temperature": 0,
@@ -51,15 +51,45 @@
           "type": "minecraft:vertical_gradient",
           "random_name": "minecraft:bedrock_floor",
           "true_at_and_below": {
-            "absolute": -60
+            "above_bottom": 0
           },
           "false_at_and_above": {
-            "absolute": -55
+            "above_bottom": 5
           }
         },
         "then_run": {
           "type": "minecraft:block",
           "result_state": "minecraft:bedrock"
+        }
+      },
+      {
+        "type": "terrain-diffusion-mc:underlands",
+        "lode": {
+          "type": "minecraft:interpolated",
+          "cell_size_xz": 4,
+          "cell_size_y": 4,
+          "input": {
+            "type": "terrain-diffusion-mc:underlands",
+            "channel": "lode"
+          }
+        },
+        "lode_kind": {
+          "type": "minecraft:interpolated",
+          "cell_size_xz": 4,
+          "cell_size_y": 4,
+          "input": {
+            "type": "terrain-diffusion-mc:underlands",
+            "channel": "lode_kind"
+          }
+        },
+        "river": {
+          "type": "minecraft:interpolated",
+          "cell_size_xz": 4,
+          "cell_size_y": 4,
+          "input": {
+            "type": "terrain-diffusion-mc:underlands",
+            "channel": "river"
+          }
         }
       },
       {
@@ -478,7 +508,9 @@
       "xz_scale": 1.0,
       "y_scale": 0.5
     },
-    "exclusion": -0.225,
+    "exclusion": {
+      "type": "terrain-diffusion-mc:underlands_exclusion"
+    },
     "fluid_level_floodedness": {
       "type": "minecraft:noise",
       "noise": "minecraft:aquifer_fluid_level_floodedness",
