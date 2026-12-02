@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.7.0 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.8.0 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -11,9 +11,16 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 - Optional: Distant Horizons 3.3+; Voxy 0.2.20+ (single player / LAN host); td-vanilla-structures (Vast Structures 1.0.5) for extra structures
 
 ## Downloads
-In `releases/3.7.0/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
-- Windows: run `get-3.7.0-cuda-jar.bat` (NVIDIA) or `get-3.7.0-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
-- Linux/macOS: `join-3.7.0-jars.sh`, then check the jar against `SHA256SUMS-3.7.0.txt`.
+In `releases/3.8.0/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
+- Windows: run `get-3.8.0-cuda-jar.bat` (NVIDIA) or `get-3.8.0-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
+- Linux/macOS: `join-3.8.0-jars.sh`, then check the jar against `SHA256SUMS-3.8.0.txt`.
+
+## 3.8.0: Turbine v3, the fused material pass
+- **Surface blocks, deepslate, ores and bedrock no longer rewrite the chunk block by block.** After the terrain step, Minecraft's "materials" pass walks every column from the surface down to bedrock, reading each block back out of the chunk and writing deepslate, ores, dirt, grass, sand and so on one at a time. Profiling showed that reading and writing was about three quarters of that step; the rules themselves were the small part. Turbine v3 runs the same pass on the block array Turbine v2 already holds in memory, calls the same rules with the same inputs in the same order, then packs each changed section into Minecraft's storage once. Measured on the same 256 chunks at scale 3: **materials went from 7.5 to 4.6 ms of CPU per chunk**.
+  - Same world as 3.6.0/3.7.0: `twinscroll.turbine.v3_verify=true` runs vanilla's pass as well and compares every block and heightmap. On the test server 544 chunks were checked with 0 differences. Leave it off for play; it is slower than both.
+  - `twinscroll.turbine.version` is now 3 by default (Turbine v2 plus the fused materials). 2 = 3.6.0 behaviour, 1 = vanilla fill. Switching between 2 and 3 never leaves seams.
+  - The rules stay on the CPU. They use Minecraft's own random numbers (the deepslate and bedrock gradients), the ore hash and biome lookups; copying those to the GPU would be a lot of work for the remaining ~4 ms, and any mismatch would show up as wrong blocks.
+  - Chunks next to structures (vanilla fill) keep vanilla's material pass, as before.
 
 ## 3.7.0: In-game settings menu and presets
 - **TTD Settings button in the Escape menu.** In single player (and on a LAN host) it opens a settings screen with every option from `terrain-diffusion-mc.properties`, grouped into 8 categories (GPU & Performance, Turbine, Caves/Underlands/Ores, Biomes & Spawn, Overboost, Distant Horizons & Voxy, Travel, Logging & Tools). On/off and pick-one settings are buttons, numbers are text boxes that turn red when out of range. Hover any setting for what it does, its range, default and when it takes effect. Each label says `(restart)` or `(new chunks)` where that applies; everything else changes right away when you press Save (same path as `/td-reload`). Settings that need a restart are written to the file, but the running game keeps the old value until you restart, so a tile size change can never mix tile sizes in one session.

@@ -89,6 +89,7 @@ public final class WorldgenTelemetry {
 
     // Turbine counters at the start of the interval.
     private static long[] turbineStart = new long[5];
+    private static long[] v3Start = new long[6];
     private static long[] v2Start = new long[6];
 
     // Memory baselines.
@@ -234,6 +235,15 @@ public final class WorldgenTelemetry {
                     .append(un).append(" uniform, ").append(mx).append(" mixed, ").append(sk).append(" untouched air");
         }
         v2Start = v2;
+        long[] v3 = com.github.xandergos.terraindiffusionmc.underlands.TurbineV3Materials.counters();
+        if (com.github.xandergos.terraindiffusionmc.underlands.TurbineV3Materials.enabled()) {
+            sb.append(" | Turbine v3 materials: ").append(v3[0] - v3Start[0]).append(" chunks fused, sections ")
+                    .append(v3[1] - v3Start[1]).append(" repacked, ").append(v3[2] - v3Start[2]).append(" unchanged");
+            if (v3[3] > v3Start[3]) sb.append(", ").append(v3[3] - v3Start[3]).append(" writes above the array");
+            if (v3[4] > v3Start[4]) sb.append(", verify ").append(v3[4] - v3Start[4]).append(" chunks checked, ")
+                    .append(v3[5] - v3Start[5]).append(" differ");
+        }
+        v3Start = v3;
         String gate = VramBudgetManager.intervalLine();
         if (gate != null) sb.append(" | GPU gate ").append(gate);
 

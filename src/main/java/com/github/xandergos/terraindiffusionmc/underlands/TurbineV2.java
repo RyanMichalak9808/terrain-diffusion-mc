@@ -209,6 +209,7 @@ public final class TurbineV2 {
         }
         if (!done) TurbineV2Kernel.run(corners, surface, minY, sections, sea, lavaLevel, column);
         ChunkColumnWriter.Stats st = ChunkColumnWriter.write(chunk, column, minY);
+        TurbineV3Materials.offer(chunk, column, minY);
         sectionsUniform.addAndGet(st.uniform());
         sectionsMixed.addAndGet(st.mixed());
         sectionsSkipped.addAndGet(st.skipped() + (maxSections - sections));

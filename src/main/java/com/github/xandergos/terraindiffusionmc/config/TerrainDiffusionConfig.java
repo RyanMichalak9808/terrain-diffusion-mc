@@ -463,8 +463,13 @@ public final class TerrainDiffusionConfig {
      * per-block noise fill. 1: vanilla noise fill (3.5.4 behaviour). Changing it on an existing world
      * can leave small seams where old and new chunks meet.
      */
+    /** Turbine v3 check: run vanilla's material pass too and log any block where the fused pass differs. Slow, testing only. */
+    public static boolean turbineV3Verify() {
+        return readBoolean("twinscroll.turbine.v3_verify", false);
+    }
+
     public static int turbineVersion() {
-        return readInt("twinscroll.turbine.version", 2) <= 1 ? 1 : 2;
+        return Math.max(1, Math.min(3, readInt("twinscroll.turbine.version", 3)));
     }
 
     /** Where the Turbine v2 per-block kernel runs: auto (GPU if available), gpu, onnx-cpu or java. Identical output. */

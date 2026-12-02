@@ -137,8 +137,8 @@ public final class SettingsCatalog {
                 "Check SHA-256 of downloaded model files at startup. Turn off only for custom models.");
 
         // Turbine
-        choice("twinscroll.turbine.version", TURBINE, "Turbine version", Applies.NEW_CHUNKS, List.of("2", "1"),
-                "2 writes chunk terrain directly (about a third less CPU per chunk). 1 = vanilla noise fill. Switching on an existing world can leave seams.");
+        choice("twinscroll.turbine.version", TURBINE, "Turbine version", Applies.NEW_CHUNKS, List.of("3", "2", "1"),
+                "3 = v2 plus the fused material pass (surface blocks, deepslate and ores without block-by-block rewriting). 2 writes chunk terrain directly (about a third less CPU per chunk). 1 = vanilla noise fill. Switching between 1 and 2/3 on an existing world can leave seams; 2 and 3 give the same blocks.");
         choice("twinscroll.turbine.v2_kernel", TURBINE, "Turbine v2 kernel", Applies.NOW, List.of("auto", "gpu", "onnx-cpu", "java"),
                 "Where the per-block step runs. All give identical worlds.");
         intSetting("twinscroll.turbine.v2_batch", TURBINE, "Turbine v2 chunks per batch", Applies.NOW, 1, 32,
