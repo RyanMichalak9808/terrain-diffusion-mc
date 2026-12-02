@@ -196,9 +196,8 @@ Settings are stored in `config/terrain-diffusion-mc.properties` and can be edite
 
 ---
 
-## Credits & License
+## License
 
-* Built on **Terrain Diffusion / InfiniteDiffusion** (SIGGRAPH 2026) by **xandergos** (`xandergos/terrain-diffusion-mc`).
 * Licensed under the **MIT License** — see [`LICENSE.txt`](LICENSE.txt) for details.
 
 ## AI disclaimer
@@ -209,7 +208,7 @@ I don't make any money from this. There are no ads, paid tiers, donations or mon
 A few honest notes:
 
  - Expect bugs. This is a beta, and much of it has only been tested on a cloud server, not in real play. Back up your worlds and report problems.
- - Credit where it's due. The terrain itself comes from Terrain Diffusion by xandergos, a real research project accepted to SIGGRAPH 2026. This fork also builds on terrain-diffusion-plus by derekvawdrey (MIT) and terrain-diffusion-horizons by LMaxRouterCN (MPL-2.0). See THIRD_PARTY_NOTICES.md.
+ - Credit where it's due. The terrain itself comes from `Terrain Diffusion` by **xandergos** (MIT), a real research project accepted to SIGGRAPH 2026. This fork also builds on `terrain-diffusion-plus` by **derekvawdrey** (MIT) and `terrain-diffusion-horizons` by **LMaxRouterCN** (MPL-2.0). See **THIRD_PARTY_NOTICES.md**.
  - No copied assets. Other mods were used only as inspiration. Structures, models and code in this fork are original or come from openly licensed sources that are credited.
  - Not official. This fork isn't affiliated with or endorsed by the original authors or by Mojang/Microsoft.
  - If you're the author of something referenced here and want changes, contact me and I'll sort it out.
