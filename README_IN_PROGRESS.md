@@ -12,13 +12,13 @@ Built on the SIGGRAPH 2026 *InfiniteDiffusion* research by `xandergos`, this edi
 > **1. A Dedicated GPU Is Strongly Recommended**  
 > Terrain Diffusion runs neural networks in real time to generate terrain. **Without a dedicated GPU, chunk generation cannot run fast at all.** CPU-only mode works as a fallback (and Turbine v2 makes CPU terrain fill much faster than before), but flying, exploring, or pre-generating worlds without a GPU will still be severely bottlenecked by diffusion inference.
 
-> **2. Allocate More Than 4 GB of RAM (`6 GB – 10 GB` Recommended)**  
+> **2. Allocate More Than 4 GB of RAM (`6 GB – 12 GB` Recommended)**  
 > **Do not leave Minecraft at its default 2 GB–4 GB RAM allocation.** Between tall Scale 2–6 worlds, parallel chunk workers, and ~2.5 GB of diffusion model data, 4 GB leaves almost no headroom and can cause heavy garbage-collection stutters or crashes. Set your launcher to **`-Xmx6G` through `-Xmx10G`** (while leaving at least 4–6 GB of free system RAM for Windows/Linux and native GPU buffers).
 
 | Component | Minimum | Recommended | Notes |
 | :--- | :--- | :--- | :--- |
 | **GPU / VRAM** | Dedicated GPU with **2+ GB VRAM** *(CPU fallback works, very slow)* | **NVIDIA GPU (CUDA)** or **Windows DirectML GPU** with **4–8+ GB VRAM** | `-cuda` build requires CUDA/cuDNN (`CUDA_INSTALL.md`); `-windows` build works out of the box |
-| **Minecraft RAM (`-Xmx`)** | **4 GB** *(tight; requires `gameplay` preset)* | **6 GB – 10 GB** | Avoid setting `-Xmx` above ~12 GB on 16–24 GB PCs so native ONNX/CUDA memory isn't starved |
+| **Minecraft RAM (`-Xmx`)** | **4 GB** *(tight; requires `gameplay` preset)* | **6 GB – 12 GB** | Avoid setting `-Xmx` above ~12 GB on 16–24 GB PCs so native ONNX/CUDA memory isn't starved |
 | **Minecraft & Loader** | **Minecraft 26.3** + **Fabric Loader 0.20.1+** | Same + **Fabric API** & **C2ME** | Fabric API is required; C2ME is strongly recommended for multi-threaded chunk speed |
 | **Java** | **Java 25** | **Java 25** | Older Java versions fail to initialize native ONNX/CUDA libraries |
 | **Storage** | **~2.5 GB** free | SSD with **5+ GB** free | Models download automatically on your first online launch |
