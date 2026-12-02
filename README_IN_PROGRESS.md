@@ -13,7 +13,7 @@ Built on the SIGGRAPH 2026 *InfiniteDiffusion* research by `xandergos`, this edi
 > Terrain Diffusion runs neural networks in real time to generate terrain. **Without a dedicated GPU, chunk generation cannot run fast at all.** CPU-only mode works as a fallback (and Turbine v2 makes CPU terrain fill much faster than before), but flying, exploring, or pre-generating worlds without a GPU will still be severely bottlenecked by diffusion inference.
 
 > **2. Allocate More Than 4 GB of RAM (`6 GB – 12 GB` Recommended)**  
-> **Do not leave Minecraft at its default 2 GB–4 GB RAM allocation.** Between tall Scale 2–6 worlds, parallel chunk workers, and ~2.5 GB of diffusion model data, 4 GB leaves almost no headroom and can cause heavy garbage-collection stutters or crashes. Set your launcher to **`-Xmx6G` through `-Xmx10G`** (while leaving at least 4–6 GB of free system RAM for Windows/Linux and native GPU buffers).
+> **Do not leave Minecraft at its default 2 GB–4 GB RAM allocation.** Between tall Scale 2–6 worlds, parallel chunk workers, and ~2.5 GB of diffusion model data, 4 GB leaves almost no headroom and can cause heavy garbage-collection stutters or crashes. Set your launcher to **`-Xmx6G` through `-Xmx12G`** (while leaving at least 4–6 GB of free system RAM for Windows/Linux and native GPU buffers).
 
 | Component | Minimum | Recommended | Notes |
 | :--- | :--- | :--- | :--- |
