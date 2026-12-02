@@ -3,7 +3,7 @@
 **AI-powered procedural world generation for Minecraft 26.3.**  
 Built on the SIGGRAPH 2026 *InfiniteDiffusion* research by `xandergos`, this edition expands the original surface-only generator into a full-world engine—adding deep **Twinscroll** underground caverns, **Turbine v2** GPU/CPU terrain acceleration, **Overboost** ruins and **Abyssal Vaults**, Distant Horizons cavern LODs, and an in-game **Escape Config Menu** with hardware presets.
 
-# [Hardware Requirements](#hardware-requirements-read-first) • [What's New vs. Original Terrain Diffusion](#whats-new-vs-original-terrain-diffusion) • [Speed Benchmarks](#how-much-faster-is-it) • [Quick Start](#quick-start) • [World Scale](#choosing-a-world-scale) • [In-Game Menu & Presets](#in-game-config-menu--presets) • [Commands](#commands) • [Full Config Reference](#full-configuration-reference)
+## [Hardware Requirements](#hardware-requirements-read-first) • [What's New vs. Original Terrain Diffusion](#whats-new-vs-original-terrain-diffusion) • [Speed Benchmarks](#how-much-faster-is-it) • [Quick Start](#quick-start) • [World Scale](#choosing-a-world-scale) • [In-Game Menu & Presets](#in-game-config-menu--presets) • [Commands](#commands) • [Full Config Reference](#full-configuration-reference)
 
 ---
 
