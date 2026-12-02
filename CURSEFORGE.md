@@ -58,6 +58,11 @@ Every surface mega-structure is linked to the valley below by a **dirt path trai
 ### Works with vanilla clients
 Everything uses vanilla blocks and runs on the server, so players without the mod can join a TTD server.
 
+### In-game settings and presets
+- Press Escape and click **TTD Settings** to change every TTD setting in game, with a tooltip for each one and quick presets: **Pre-generate**, **Gameplay** and **Showcase** in single player, **Server: Live**, **Server: Pregen** and **Server: No GPU** on a dedicated server. Operators can use the same screen on a TTD server; everyone else sees it read-only.
+- Vanilla clients and the server console get the same menu in chat with `/td-config`.
+- A new install picks its starting preset by itself: Server: Live or Server: No GPU on a dedicated server (by GPU or CPU build), Gameplay in single player.
+
 ---
 
 ## Requirements
@@ -141,6 +146,7 @@ If the log says `LoadLibrary failed with error 126`, one of the CUDA or cuDNN fi
 
 | Command | What it does |
 |---|---|
+| `/td-config` | Settings menu in chat: click a category, then click a value to change it. `/td-config set <key> <value>`, `/td-config reset <key>` or `reset all`, `/td-config preset <name>` (`pregen`, `gameplay`, `showcase`, `server-live`, `server-pregen`, `server-cpu`, or `auto` to detect). The Escape-menu **TTD Settings** screen does the same with buttons. |
 | `/td-overboost status` | Shows whether the mega-structure model is loaded, where it runs and how far apart sites are. |
 | `/td-overboost find <theme> <x> <z> <radius>` | Lists mega-structure sites around a point. Theme is `mountain_temple`, `cliffside_fortress`, `valley_bridge`, `underlands_ruin` or `any`. |
 | `/td-overboost site <x> <z>` | Shows what the nearest site builds: theme, position, module count, gatehouse and why. |
@@ -161,7 +167,7 @@ With Distant Horizons installed on a server, `/dh pregen start minecraft:overwor
 
 ## Configuration
 
-Settings are in `config/terrain-diffusion-mc.properties`, created on the first launch. The most useful ones:
+Settings are in `config/terrain-diffusion-mc.properties`, created on the first launch. You can change all of them in game (Escape > **TTD Settings**, or `/td-config`). The most useful ones:
 
 | Setting | Default | What it does |
 |---|---|---|

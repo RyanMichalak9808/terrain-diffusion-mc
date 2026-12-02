@@ -45,6 +45,9 @@ public class TerrainDiffusionMc implements ModInitializer {
     @Override
     public void onInitialize() {
         LOG.info("Initializing terrain-diffusion-mc");
+        // Fresh install: start from the preset that fits this machine (server GPU/CPU or single player).
+        com.github.xandergos.terraindiffusionmc.config.ConfigService.applyFirstBootPreset(
+                FabricLoader.getInstance().getEnvironmentType() == net.fabricmc.api.EnvType.SERVER);
         // The biome catalog drops entries whose mod is absent and reads overrides from the config dir.
         PlatformMods.configure(() -> FabricLoader.getInstance().getAllMods().stream()
                 .map(mod -> mod.getMetadata().getId())
@@ -65,6 +68,7 @@ public class TerrainDiffusionMc implements ModInitializer {
         com.github.xandergos.terraindiffusionmc.compat.voxy.VoxyBridge.init();
 
         com.github.xandergos.terraindiffusionmc.travel.TravelBoosts.register();
+        com.github.xandergos.terraindiffusionmc.network.ConfigSync.register();
         ServerLifecycleEvents.SERVER_STARTING.register(server -> LocalTerrainProvider.clearCache());
 
         ServerLevelEvents.LOAD.register((server, world) -> {
@@ -92,6 +96,7 @@ public class TerrainDiffusionMc implements ModInitializer {
                 com.github.xandergos.terraindiffusionmc.regions.RegionDebugCommands.register(dispatcher);
                 com.github.xandergos.terraindiffusionmc.travel.TravelTestCommands.register(dispatcher);
                 com.github.xandergos.terraindiffusionmc.overboost.OverboostCommands.register(dispatcher);
+                com.github.xandergos.terraindiffusionmc.config.ConfigCommand.register(dispatcher);
         });
     }
 
@@ -121,6 +126,16 @@ public class TerrainDiffusionMc implements ModInitializer {
     }
 
     /**
+     * Re-applies settings after the config was re-read (by /td-reload, /td-config or the settings
+     * screen): rebuilds the Turbine v1 and v2 sessions and cave entrances for the loaded world.
+     */
+    public static void applyReloadedConfig(net.minecraft.server.MinecraftServer server) {
+        if (Turbine.seed() != null && server != null && server.overworld() != null) {
+            configureUnderlands(server.overworld());
+        }
+    }
+
+    /**
      * {@code /td-reload}: re-reads terrain-diffusion-mc.properties and rebuilds the Turbine v1 and v2
      * sessions (closing their tensors and buffers first), so VRAM caps, the GPU gate, backends and
      * batch sizes change without a restart. The diffusion models keep their sessions (their loader is
@@ -129,7 +144,7 @@ public class TerrainDiffusionMc implements ModInitializer {
     private static int executeReload(CommandContext<CommandSourceStack> ctx) {
         try {
             com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.reload();
-            if (Turbine.seed() != null) configureUnderlands(ctx.getSource().getServer().overworld());
+            applyReloadedConfig(ctx.getSource().getServer());
             LOG.info("/td-reload: config re-read; {}", com.github.xandergos.terraindiffusionmc.twinscroll.TwinScroll.status());
             ctx.getSource().sendSuccess(() -> Component.literal("Terrain Diffusion config reloaded: Turbine "
                     + Turbine.status() + ", Turbine v2 " + com.github.xandergos.terraindiffusionmc.underlands.TurbineV2.status()), true);

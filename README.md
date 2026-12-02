@@ -180,7 +180,9 @@ Use the explorer to scout continents, mountains, islands, and other interesting 
 
 ## Configuration
 
-Edit `config/terrain-diffusion-mc.properties` (created automatically on first launch):
+**In game (3.7.0):** press Escape and click **TTD Settings**. Every setting below is there, grouped by category, with a tooltip for each and quick presets (Pre-generate, Gameplay, Showcase in single player; Server: Live, Server: Pregen, Server: No GPU on a dedicated server). It works in single player, and on a TTD server for operators who have TTD installed. Players with a vanilla client, and the server console, use `/td-config` instead: a clickable chat menu, plus `/td-config set <key> <value>`, `/td-config reset <key>|all` and `/td-config preset <name>|auto`. A fresh install starts on the preset that fits the machine (Server: Live or Server: No GPU on a dedicated server, Gameplay in single player).
+
+Or edit `config/terrain-diffusion-mc.properties` (created automatically on first launch):
 
 ```
 # Terrain Diffusion MC configuration

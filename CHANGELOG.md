@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.6.0 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.7.0 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -7,13 +7,21 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 ## Requirements
 - Minecraft **26.3**, Fabric Loader **0.20.1+**, Fabric API, **Java 25**
 - CUDA build: CUDA 12.x + **cuDNN 8.9.7**, the same as before (GTX 10-series works)
-- Server-side only: players with an unmodded (vanilla) client can join
+- Server-side: players with an unmodded (vanilla) client can join. The optional client side adds the in-game settings screen
 - Optional: Distant Horizons 3.3+; Voxy 0.2.20+ (single player / LAN host); td-vanilla-structures (Vast Structures 1.0.5) for extra structures
 
 ## Downloads
-In `releases/3.6.0/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
-- Windows: run `get-3.6.0-cuda-jar.bat` (NVIDIA) or `get-3.6.0-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
-- Linux/macOS: `join-3.6.0-jars.sh`, then check the jar against `SHA256SUMS-3.6.0.txt`.
+In `releases/3.7.0/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
+- Windows: run `get-3.7.0-cuda-jar.bat` (NVIDIA) or `get-3.7.0-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
+- Linux/macOS: `join-3.7.0-jars.sh`, then check the jar against `SHA256SUMS-3.7.0.txt`.
+
+## 3.7.0: In-game settings menu and presets
+- **TTD Settings button in the Escape menu.** In single player (and on a LAN host) it opens a settings screen with every option from `terrain-diffusion-mc.properties`, grouped into 8 categories (GPU & Performance, Turbine, Caves/Underlands/Ores, Biomes & Spawn, Overboost, Distant Horizons & Voxy, Travel, Logging & Tools). On/off and pick-one settings are buttons, numbers are text boxes that turn red when out of range. Hover any setting for what it does, its range, default and when it takes effect. Each label says `(restart)` or `(new chunks)` where that applies; everything else changes right away when you press Save (same path as `/td-reload`). Settings that need a restart are written to the file, but the running game keeps the old value until you restart, so a tile size change can never mix tile sizes in one session.
+- **On a server too.** The same screen works on a dedicated server that runs TTD, for players who have TTD installed: operators can change the server's settings from it, other players see them read-only. The button only appears when the world or server runs TTD.
+- **`/td-config` for vanilla clients and the console.** A clickable chat menu: `/td-config` lists categories and presets, click a category to see its settings, click ON/OFF or a choice to change it, click a number to edit it. Also `/td-config set <key> <value>`, `/td-config reset <key>|all` and `/td-config preset <name>|auto`. Operators only (and the owner of a single-player world). Vanilla 26.x asks you to confirm clicked operator commands; that prompt is the game's, not TTD's.
+- **Quick presets.** Single player: **Pre-generate** (Chunky: big batches, two GPU runs at once, LOD bridges off), **Gameplay** (balanced, one GPU run at a time so shaders have room, quiet logs) and **Showcase** (Gameplay plus more cave entrances and vaults, underlands in DH LODs, wider Voxy radius). Dedicated servers: **Server: Live** (players online: 4-chunk Turbine batches for low latency, terrain model and Turbine may overlap, VRAM caps 2.5 GB + 2 GB under a 6 GB ceiling), **Server: Pregen** (Chunky or `/dh pregen` with nobody online: 16-chunk batches, or 8 when the heap is under 6 GB, 2.5 ms batch window, 3 GB + 2.5 GB under 6.5 GB) and **Server: No GPU** (Java Turbine v2 kernel, Java Turbine, CPU Overboost, no GPU gate). The VRAM ceilings leave about 1.3 to 1.8 GB of an 8 GB card for the driver and cuDNN workspaces. Live and Pregen only change settings that apply at once, so ops can switch between them with `/td-config preset server-pregen` before a pregen and back after, without a restart. Every preset keeps `inference.offload_models=false` on GPU (all three terrain models stay in VRAM; on 8 GB cards this avoids a 1 GB reload on every stage switch).
+- **Automatic first-boot preset.** A fresh install (no config file yet) starts on Server: Live (dedicated server, CUDA or DirectML jar), Server: No GPU (dedicated server, CPU jar) or Gameplay (single player). Existing configs are not touched; the log says which preset is active, and `/td-config preset auto` picks the detected one at any time. The last preset applied is saved as `preset.active` (`custom` after a hand edit).
+- Saving from the menu keeps the config file's comments and layout: only the changed lines are rewritten, and a renamed key's old name is commented out so it cannot override the new one.
 
 ## 3.6.0: Turbine v2, vault rate, detailed worldgen logging
 - **Turbine v2: chunk terrain is written directly instead of block by block.** Profiling on a test server showed the caves themselves (Turbine v1 on the GPU) were only about 2% of chunk CPU time. The real cost was vanilla's "noise fill", which runs its general density and aquifer code for every block of a 2,000+ block tall column and then places stone one block at a time. Turbine v2 keeps the same caves and does the rest itself: a new `turbine_v2.onnx` graph (FP32 math, uint8 block ids out) decides stone, air, water or lava for every block up to the highest surface in the chunk, plus per-section "all one block" flags, block counts and heightmaps. Whole sections of stone or water are then set in one step, mixed ones are packed straight into Minecraft's storage, and sky sections are never touched. Measured on the same 256 chunks at scale 3: the terrain step went from **14.9 ms to 4.1 ms of CPU per chunk** on a CPU-only server (about 2 ms with the per-block step on the GPU), roughly a third less CPU per chunk overall. Caves, ores, surface blocks, entrances and vaults come out the same (checked with `/td-scan`: same cave air, ores and lava to within run-to-run noise).

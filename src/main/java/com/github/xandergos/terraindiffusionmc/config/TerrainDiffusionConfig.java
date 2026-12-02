@@ -20,11 +20,21 @@ public final class TerrainDiffusionConfig {
     private static final int DEFAULT_EXPLORER_PORT = 19801;
     private static final int DEFAULT_TILE_SIZE = 256;
 
+    /** True when this launch wrote a fresh config file (first start), so a detected preset may be applied. */
+    private static boolean createdThisBoot;
+
+    /** Values of the restart-only settings as the game started; reloads keep these until a restart. */
+    private static final Properties STARTUP = new Properties();
+
     static {
         loadDefaults();
         Path configPath = resolveConfigPath();
         if (configPath != null) {
             loadOverrides(configPath);
+        }
+        for (String key : SettingsCatalog.restartKeys()) {
+            String v = PROPERTIES.getProperty(key);
+            if (v != null) STARTUP.setProperty(key, v);
         }
     }
 
@@ -51,10 +61,152 @@ public final class TerrainDiffusionConfig {
             }
         }
         fresh.putAll(user);
+        // Restart-only settings (device, tile size, LOD bridge threads, ...) keep the value the game
+        // started with: changing them under a running world would mix tile sizes or orphan threads.
+        for (String key : SettingsCatalog.restartKeys()) {
+            String started = STARTUP.getProperty(key);
+            if (started != null) fresh.setProperty(key, started);
+            else fresh.remove(key);
+        }
         PROPERTIES.clear();
         PROPERTIES.putAll(fresh);
         USER.clear();
         USER.putAll(user);
+    }
+
+    /** Whether this launch created the config file (a fresh install). */
+    public static boolean createdThisBoot() {
+        return createdThisBoot;
+    }
+
+    /** "cuda", "windows" (DirectML) or "cpu": which jar this is. */
+    public static String buildVariant() {
+        return BUILD_VARIANT;
+    }
+
+    /**
+     * Takes the file's restart-only values as the startup values. Only for the first-boot preset,
+     * which is written during mod initialization before anything has read those settings.
+     */
+    public static synchronized void adoptRestartSettingsNow() {
+        reload();
+        STARTUP.clear();
+        for (String key : SettingsCatalog.restartKeys()) {
+            String v = USER.getProperty(key, DEFAULTS.getProperty(key));
+            if (v != null) {
+                STARTUP.setProperty(key, v);
+                PROPERTIES.setProperty(key, v);
+            }
+        }
+    }
+
+    /** The value the running game uses for {@code key} (file value, or the bundled default). */
+    public static synchronized String runningValue(String key) {
+        String v = PROPERTIES.getProperty(key);
+        return v != null ? v.trim() : defaultValue(key);
+    }
+
+    /**
+     * The value saved in the user's config file for {@code key}, or the bundled default. Differs
+     * from {@link #runningValue} only for restart-only settings changed since startup.
+     */
+    public static synchronized String savedValue(String key) {
+        String v = USER.getProperty(key);
+        if (v == null) {
+            String legacy = LEGACY_KEYS.get(key);
+            if (legacy != null) v = USER.getProperty(legacy);
+        }
+        return v != null ? v.trim() : defaultValue(key);
+    }
+
+    /** The bundled default for {@code key} (from the properties file shipped in the jar), or null. */
+    public static String defaultValue(String key) {
+        String v = DEFAULTS.getProperty(key);
+        return v != null ? v.trim() : null;
+    }
+
+    private static final java.util.Map<String, String> LEGACY_KEYS = java.util.Map.of(
+            "twinscroll.turbine.backend", "underlands.backend",
+            "twinscroll.turbine.gpu_batch", "underlands.gpu_batch",
+            "twinscroll.turbine.batch_window_us", "underlands.batch_window_us",
+            "twinscroll.turbine.gpu_min_points", "underlands.gpu_min_points",
+            "inference.cuda.arena_extend_strategy", "twinscroll.arena_extend_strategy",
+            "distant_horizons.include_underlands", "dh_bridge.include_underlands");
+
+    private static final Properties DEFAULTS = new Properties();
+
+    static {
+        try (InputStream in = TerrainDiffusionConfig.class.getResourceAsStream(RESOURCE_PATH)) {
+            if (in != null) DEFAULTS.load(in);
+        } catch (IOException e) {
+            System.err.println("Failed to read bundled config defaults: " + e.getMessage());
+        }
+    }
+
+    /** Where the user's config file lives (config/terrain-diffusion-mc.properties), or null. */
+    public static Path configFile() {
+        return resolveConfigPath();
+    }
+
+    /**
+     * Writes {@code values} into the user's config file, keeping its comments and layout: a key that
+     * is already in the file has its line replaced, a missing key is appended at the end. A renamed
+     * key's old name is commented out so it cannot shadow the new value. Then re-reads the file.
+     * Callers validate values first (see {@link SettingsCatalog.Setting#normalize}).
+     */
+    public static synchronized void saveUserValues(java.util.Map<String, String> values) throws IOException {
+        if (values.isEmpty()) return;
+        Path path = resolveConfigPath();
+        if (path == null) throw new IOException("config directory unavailable");
+        Files.createDirectories(path.getParent());
+        if (!Files.exists(path)) writeConfig(path);
+        java.util.List<String> lines = Files.exists(path)
+                ? new java.util.ArrayList<>(Files.readAllLines(path, java.nio.charset.StandardCharsets.ISO_8859_1))
+                : new java.util.ArrayList<>();
+        java.util.Map<String, String> pending = new java.util.LinkedHashMap<>(values);
+        java.util.Set<String> legacyNames = new java.util.HashSet<>();
+        for (String key : values.keySet()) {
+            String legacy = LEGACY_KEYS.get(key);
+            if (legacy != null) legacyNames.add(legacy);
+        }
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("!")) continue;
+            int sep = indexOfSeparator(trimmed);
+            String key = (sep < 0 ? trimmed : trimmed.substring(0, sep)).trim();
+            if (values.containsKey(key)) {
+                lines.set(i, key + "=" + values.get(key));
+                pending.remove(key);
+            } else if (legacyNames.contains(key)) {
+                lines.set(i, "# " + trimmed + "   (renamed; see the new key)");
+            }
+        }
+        if (!pending.isEmpty()) {
+            lines.add("");
+            lines.add("# Set from the in-game TTD settings menu");
+            for (var e : pending.entrySet()) lines.add(e.getKey() + "=" + e.getValue());
+        }
+        Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
+        Files.write(tmp, lines, java.nio.charset.StandardCharsets.ISO_8859_1);
+        try {
+            Files.move(tmp, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+            Files.move(tmp, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        reload();
+    }
+
+    private static int indexOfSeparator(String line) {
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '\\') {
+                i++;
+                continue;
+            }
+            if (c == '=' || c == ':' || Character.isWhitespace(c)) return i;
+        }
+        return -1;
     }
 
     private TerrainDiffusionConfig() {
@@ -569,6 +721,7 @@ public final class TerrainDiffusionConfig {
                 }
             } else {
                 writeConfig(configPath);
+                createdThisBoot = true;
             }
         } catch (IOException e) {
             System.err.println("Failed to read config file: " + e.getMessage());
