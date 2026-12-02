@@ -1,11 +1,16 @@
 package com.github.xandergos.terraindiffusionmc.underlands;
 
 import com.github.xandergos.terraindiffusionmc.mixin.LevelChunkSectionAccessor;
+import com.github.xandergos.terraindiffusionmc.mixin.PalettedContainerInvoker;
+import com.github.xandergos.terraindiffusionmc.mixin.StrategyInvoker;
+import net.minecraft.util.SimpleBitStorage;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.Configuration;
 import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.chunk.Palette;
 import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.chunk.PalettedContainerRO;
 import net.minecraft.world.level.chunk.Strategy;
@@ -39,8 +44,6 @@ public final class ChunkColumnWriter {
 
     public record Stats(int uniform, int mixed, int skipped) {
     }
-
-    private static final ThreadLocal<long[]> PACK = ThreadLocal.withInitial(() -> new long[256]);
 
     public static Stats write(ChunkAccess chunk, TurbineV2Kernel.Column col, int minY) {
         int uniform = 0, mixed = 0, skipped = 0;
@@ -111,18 +114,30 @@ public final class ChunkColumnWriter {
         int bits = 4;
         int perLong = 64 / bits;
         int longs = (4096 + perLong - 1) / perLong;
-        long[] data = PACK.get();
-        if (data.length < longs) {
-            data = new long[longs];
-            PACK.set(data);
-        }
-        java.util.Arrays.fill(data, 0, longs, 0L);
+        // A fresh array that becomes the section's storage: no thread-local scratch, no stream, no copies.
+        long[] data = new long[longs];
         for (int i = 0; i < 4096; i++) {
             int cell = i / perLong;
             data[cell] |= (long) index[ids[base + i]] << ((i - cell * perLong) * bits);
         }
+        return container(palette, data, bits);
+    }
+
+    /**
+     * A block-state container over {@code data}, packed with {@code bits} per entry in palette order.
+     * Takes ownership of {@code data} (it becomes the container's storage, so pass a fresh array).
+     * Same result as {@code PalettedContainer.unpack}, minus the two copies of the longs that path
+     * makes (stream to array, array to storage), which were a few percent of all worldgen allocation.
+     */
+    @SuppressWarnings("unchecked")
+    public static PalettedContainer<BlockState> container(List<BlockState> palette, long[] data, int bits) {
+        Configuration config = ((StrategyInvoker) STRATEGY).ttd$configurationForPaletteSize(palette.size());
+        if (config.bitsInMemory() == bits && !config.alwaysRepack()) {
+            Palette<BlockState> p = config.createPalette(STRATEGY, palette);
+            return PalettedContainerInvoker.ttd$create(STRATEGY, config, new SimpleBitStorage(bits, 4096, data), p);
+        }
         PalettedContainerRO.PackedData<BlockState> packed = new PalettedContainerRO.PackedData<>(
-                palette, Optional.of(LongStream.of(java.util.Arrays.copyOf(data, longs))), bits);
+                palette, Optional.of(LongStream.of(data)), bits);
         return PalettedContainer.unpack(STRATEGY, packed).getOrThrow();
     }
 }

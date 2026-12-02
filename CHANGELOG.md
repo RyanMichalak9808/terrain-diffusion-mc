@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.8.1 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.8.2 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -11,9 +11,17 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 - Optional: Distant Horizons 3.3+; Voxy 0.2.20+ (single player / LAN host); td-vanilla-structures (Vast Structures 1.0.5) for extra structures
 
 ## Downloads
-In `releases/3.8.1/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
-- Windows: run `get-3.8.1-cuda-jar.bat` (NVIDIA) or `get-3.8.1-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
-- Linux/macOS: `join-3.8.1-jars.sh`, then check the jar against `SHA256SUMS-3.8.1.txt`.
+In `releases/3.8.2/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
+- Windows: run `get-3.8.2-cuda-jar.bat` (NVIDIA) or `get-3.8.2-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
+- Linux/macOS: `join-3.8.2-jars.sh`, then check the jar against `SHA256SUMS-3.8.2.txt`.
+
+## 3.8.2: Less heap during generation
+Measured on a test server: the same 256 chunks at scale 3, tiles already built, then a heap dump.
+- **Fixed a memory leak in the Java cave kernel.** Each worldgen thread kept a pool of scratch arrays keyed by the exact number of points it was asked for, and never let go of any. Every new point count added another set, so the pool only grew: after one 256-chunk run it held about **550 MB** of float/long arrays that the GC could never free, and it keeps growing over a long pregen. The pool now rounds sizes up to powers of two and holds at most 8 MB per thread. After the same run those arrays take about 45 MB in total (mostly the terrain tile cache, which is meant to be there). This path runs on GPU setups too: small cave batches below the GPU threshold, cave entrances and vault placement always use the Java kernel. The kernel self-test (`gradlew underlandsKernelCheck`) is still bit-identical to the ONNX graph, now including uneven batch sizes that reuse longer arrays.
+- **Fewer copies when sections are written.** Turbine v2 (cave/terrain sections) and Turbine v3 (materials) built each section through Minecraft's `PalettedContainer.unpack`, which copies the packed data twice more. They now hand their packed array straight to the section. Same blocks: the deep (Turbine) sections of the test chunks are byte-identical before and after; the only differences are near-surface feature sections, and an unchanged control run differs from itself in the same places by the same amount.
+- **Allocation:** worker threads went from 3.74 to 3.22 GB for the run (about 14% less), total from 17.3 to 15.1 MB per chunk (94 to 84 MB/s). Chunk speed is unchanged on CPU (5.4 to 5.5 chunks/s); the gain is a heap that stays smaller and fewer, shorter GCs on long pregens.
+- Looked at and left alone: there is no unbounded queue between worldgen threads and the GPU (every tile and Turbine request blocks its thread, so at most one per thread is in flight); uniform sections already use single-value palettes (sharing one container between chunks would corrupt worlds, since containers are written in place later); the 44 Overboost templates are held by Minecraft's template manager as parsed blocks (about 33,000 blocks, around 2 MB), not as NBT trees; off-heap buffers for the inference thread would save little (it allocates about 5% of the total).
+- **Not changed, needs your OK:** the terrain models' bytes (about 1.1 GB) stay on the Java heap for the whole session, even with `inference.offload_models=false` where they are never used again. Fixing that means editing the guarded `OnnxModel.java`.
 
 ## 3.8.1: Modular Abyssal Vaults
 - **Every Abyssal Vault is different now.** Until 3.8.0 every vault was the same hard-coded building (a 13x13 hall, two wings and a treasury); Overboost never touched them. Now Overboost's vault assembler grows each vault from modules over the cavern floor that is actually open there, so its size and shape follow the cave: from 4 cells in a small pocket up to 24 cells (about 37x37 blocks) on a wide floor.

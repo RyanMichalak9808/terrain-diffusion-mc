@@ -20,7 +20,17 @@ public final class JavaKernelEvaluator {
     private final KernelProgram program;
     private final List<Node> nodes;
     private final int[] lastUse;
+    /**
+     * Scratch arrays by kind and power-of-two capacity. Before 3.8.2 the pool was keyed by the exact
+     * length and never trimmed, so every distinct point count a worker thread ever saw kept its own
+     * set of arrays for the life of the thread (about 550 MB of float[]/long[] after a 256-chunk
+     * pregen). Rounding up bounds the number of keys, and {@link #MAX_POOLED_BYTES} bounds the total;
+     * past it, released arrays are simply left to the young-generation GC.
+     */
     private final Map<Long, ArrayDeque<Object>> pool = new HashMap<>();
+    private long pooledBytes;
+    static final long MAX_POOLED_BYTES = 8L << 20;
+    private static final int MIN_CAPACITY = 64;
 
     public JavaKernelEvaluator(KernelProgram program) {
         this.program = program;
@@ -67,28 +77,59 @@ public final class JavaKernelEvaluator {
         Object arr = slot[id];
         slot[id] = null;
         if (arr == null || node.op == KernelProgram.Op.INPUT || node.op == KernelProgram.Op.TABLE) return;
-        pool.computeIfAbsent(key(arr), k -> new ArrayDeque<>()).push(arr);
+        long bytes = bytes(arr);
+        if (pooledBytes + bytes > MAX_POOLED_BYTES) return;
+        int cap = arr instanceof float[] f ? f.length : arr instanceof long[] l ? l.length : ((boolean[]) arr).length;
+        if (cap != capacity(cap)) return; // not one of ours (never pooled before 3.8.2 either: inputs/tables are skipped above)
+        pool.computeIfAbsent(key(arr, cap), k -> new ArrayDeque<>()).push(arr);
+        pooledBytes += bytes;
     }
 
-    private static long key(Object arr) {
-        if (arr instanceof float[] f) return ((long) f.length << 2);
-        if (arr instanceof long[] l) return ((long) l.length << 2) | 1;
-        return ((long) ((boolean[]) arr).length << 2) | 2;
+    private static long bytes(Object arr) {
+        if (arr instanceof float[] f) return 16L + 4L * f.length;
+        if (arr instanceof long[] l) return 16L + 8L * l.length;
+        return 16L + ((boolean[]) arr).length;
+    }
+
+    /** Power-of-two capacity for a requested length, at least {@link #MIN_CAPACITY}. */
+    static int capacity(int len) {
+        return len <= MIN_CAPACITY ? MIN_CAPACITY : Integer.highestOneBit(len - 1) << 1;
+    }
+
+    private static long key(Object arr, int cap) {
+        int kind = arr instanceof float[] ? 0 : arr instanceof long[] ? 1 : 2;
+        return ((long) cap << 2) | kind;
+    }
+
+    private Object take(int cap, int kind) {
+        ArrayDeque<Object> q = pool.get(((long) cap << 2) | kind);
+        if (q == null || q.isEmpty()) return null;
+        Object a = q.pop();
+        pooledBytes -= bytes(a);
+        return a;
+    }
+
+    /** Bytes currently held in the pool (tests). */
+    long pooledBytes() {
+        return pooledBytes;
     }
 
     private float[] floats(int len) {
-        ArrayDeque<Object> q = pool.get((long) len << 2);
-        return q != null && !q.isEmpty() ? (float[]) q.pop() : new float[len];
+        int cap = capacity(len);
+        Object a = take(cap, 0);
+        return a != null ? (float[]) a : new float[cap];
     }
 
     private long[] longs(int len) {
-        ArrayDeque<Object> q = pool.get(((long) len << 2) | 1);
-        return q != null && !q.isEmpty() ? (long[]) q.pop() : new long[len];
+        int cap = capacity(len);
+        Object a = take(cap, 1);
+        return a != null ? (long[]) a : new long[cap];
     }
 
     private boolean[] bools(int len) {
-        ArrayDeque<Object> q = pool.get(((long) len << 2) | 2);
-        return q != null && !q.isEmpty() ? (boolean[]) q.pop() : new boolean[len];
+        int cap = capacity(len);
+        Object a = take(cap, 2);
+        return a != null ? (boolean[]) a : new boolean[cap];
     }
 
     private void evaluate(Node node, int n, Object[] slot, float[] sf, long[] si,

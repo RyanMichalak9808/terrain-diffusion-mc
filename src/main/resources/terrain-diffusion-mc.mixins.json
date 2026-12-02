@@ -9,6 +9,8 @@
     "ChunkGeneratorMixin",
     "FarLookupHeightMixin",
     "LevelChunkSectionAccessor",
+    "PalettedContainerInvoker",
+    "StrategyInvoker",
     "MinecartSpeedMixin",
     "MaterialRuleContextAccessor",
     "MaterialSystemMixin",

@@ -237,6 +237,39 @@ public final class UnderlandsKernelCheck {
         javax.imageio.ImageIO.write(img, "png", file.toFile());
     }
 
+    /**
+     * The Java evaluator reuses power-of-two scratch arrays across calls of different sizes. Evaluates
+     * ragged slices of one probe batch (so pooled arrays are longer than n and hold stale values) and
+     * checks every slice against the same points evaluated in one batch.
+     */
+    static boolean pooledSlicesMatch() {
+        UnderlandsLayout layout = UnderlandsLayout.of(3, UnderlandsLayout.minYForScale(3));
+        UnderlandsSeed seed = new UnderlandsSeed(77L, layout, true);
+        int total = 5000;
+        float[][] p = Turbine.probe(layout, total, 99);
+        float[][] whole = new float[UnderlandsProgram.OUTPUTS.length][total];
+        Turbine.evaluateJava(seed, total, p[0], p[1], p[2], p[3], whole);
+        int[] sizes = {1, 37, 700, 1023, 1024, 1025, 200, 3, 990};
+        int bad = 0;
+        for (int round = 0; round < 3; round++) {
+            int a = 0;
+            for (int m : sizes) {
+                if (a + m > total) a = 0;
+                float[][] part = new float[whole.length][m];
+                Turbine.evaluateJava(seed, m, java.util.Arrays.copyOfRange(p[0], a, a + m), java.util.Arrays.copyOfRange(p[1], a, a + m),
+                        java.util.Arrays.copyOfRange(p[2], a, a + m), java.util.Arrays.copyOfRange(p[3], a, a + m), part);
+                for (int o = 0; o < whole.length; o++) {
+                    for (int i = 0; i < m; i++) {
+                        if (Float.floatToIntBits(part[o][i] + 0f) != Float.floatToIntBits(whole[o][a + i] + 0f)) bad++;
+                    }
+                }
+                a += m;
+            }
+        }
+        System.out.println("pooled ragged slices: " + bad + " mismatches");
+        return bad == 0;
+    }
+
     public static void main(String[] args) throws Exception {
         int batch = 32768;
         System.out.println("Underlands kernel: " + Turbine.PROGRAM.nodes().size() + " nodes, "
@@ -291,6 +324,7 @@ public final class UnderlandsKernelCheck {
                 }
             }
         }
+        allOk &= pooledSlicesMatch();
         System.out.println(allOk ? "RESULT: ONNX graph and Java fallback are bit-identical" : "RESULT: MISMATCH");
         if (!allOk) System.exit(1);
     }

@@ -308,7 +308,6 @@ public final class TurbineV3Materials {
     // ------------------------------------------------------------------------------------------
 
     private static final ThreadLocal<int[]> INDEX = ThreadLocal.withInitial(() -> new int[4096]);
-    private static final ThreadLocal<long[]> PACK = ThreadLocal.withInitial(() -> new long[512]);
 
     /** Replaces one fresh section's block states with the 4096 states at {@code base}, packed once. */
     private static void writeSection(LevelChunkSection section, BlockState[] states, int base) {
@@ -343,14 +342,12 @@ public final class TurbineV3Materials {
             }
             int perLong = 64 / bits;
             int longs = (4096 + perLong - 1) / perLong;
-            long[] data = PACK.get();
-            Arrays.fill(data, 0, longs, 0L);
+            long[] data = new long[longs]; // becomes the section's storage (see ChunkColumnWriter.container)
             for (int i = 0; i < 4096; i++) {
                 int cell = i / perLong;
                 data[cell] |= (long) index[i] << ((i - cell * perLong) * bits);
             }
-            container = PalettedContainer.unpack(STRATEGY, new PalettedContainerRO.PackedData<>(
-                    palette, Optional.of(LongStream.of(Arrays.copyOf(data, longs))), bits)).getOrThrow();
+            container = ChunkColumnWriter.container(palette, data, bits);
         }
         ((LevelChunkSectionAccessor) section).ttd$setStates(container);
         section.recalcBlockCounts();
