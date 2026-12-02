@@ -21,7 +21,7 @@ Built on the SIGGRAPH 2026 *InfiniteDiffusion* research by `xandergos`, this edi
 | **Minecraft RAM (`-Xmx`)** | **4 GB** *(tight; requires `gameplay` preset)* | **6 GB – 12 GB** | Avoid setting `-Xmx` above ~12 GB on 16–24 GB PCs so native ONNX/CUDA memory isn't starved |
 | **Minecraft & Loader** | **Minecraft 26.3** + **Fabric Loader 0.20.1+** | Same + **Fabric API** & **C2ME** | Fabric API is required; C2ME is strongly recommended for multi-threaded chunk speed |
 | **Java** | **Java 25** | **Java 25** | Older Java versions fail to initialize native ONNX/CUDA libraries |
-| **Storage** | **~2.5 GB** free | SSD with **5+ GB** free | Models download automatically on your first online launch |
+| **Storage** | **~3 GB** free | SSD with **5+ GB** free | Models download automatically on your first online launch |
 
 ---
 
