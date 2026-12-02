@@ -42,6 +42,7 @@ public final class PipelineModels implements AutoCloseable {
                 INSTANCE = new PipelineModels();
                 long elapsed = System.currentTimeMillis() - start;
                 LOG.info("Terrain-diffusion ML models loaded in {} ms", elapsed);
+                com.github.xandergos.terraindiffusionmc.telemetry.GpuMonitor.logStartup(OnnxModel.getResolvedInferenceProvider());
             } catch (Throwable e) {
                 loadFailure = e;
                 loadStarted = false;

@@ -20,6 +20,7 @@ import com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider;
 import com.github.xandergos.terraindiffusionmc.pipeline.LocalTerrainProvider.HeightmapData;
 import com.github.xandergos.terraindiffusionmc.world.HeightConverter;
 import com.github.xandergos.terraindiffusionmc.world.TerrainColumns;
+import com.github.xandergos.terraindiffusionmc.underlands.CavernMask;
 import com.seibel.distanthorizons.api.DhApi;
 import com.seibel.distanthorizons.api.enums.worldGeneration.EDhApiDistantGeneratorMode;
 import com.seibel.distanthorizons.api.enums.worldGeneration.EDhApiWorldGenerationStep;
@@ -64,6 +65,7 @@ final class TtdLodGenerator implements IDhApiWorldGenerator {
     private final long expectedSeed;
     private final AtomicBoolean firstCallLogged = new AtomicBoolean();
     private final AtomicBoolean seedWarned = new AtomicBoolean();
+    private final AtomicBoolean underlandsLogged = new AtomicBoolean();
     private final ConcurrentHashMap<String, IDhApiBlockStateWrapper> blocks = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, IDhApiBiomeWrapper> biomes = new ConcurrentHashMap<>();
     private volatile boolean closed;
@@ -156,7 +158,33 @@ final class TtdLodGenerator implements IDhApiWorldGenerator {
         int shift = Integer.numberOfTrailingZeros(tileSize);
         HeightmapData tile = null;
         int tileX = Integer.MIN_VALUE, tileZ = Integer.MIN_VALUE;
-        List<DhApiTerrainDataPoint> points = new ArrayList<>(6);
+        List<DhApiTerrainDataPoint> points = new ArrayList<>(12);
+        boolean caverns = TerrainDiffusionConfig.distantHorizonsIncludeUnderlands();
+        int[] surfaces = caverns ? new int[cols * cols] : null;
+        CavernMask mask = null;
+        if (caverns) {
+            // First pass: surfaces only, so the cavern sampler knows where the rock is.
+            for (int z = 0; z < cols; z++) {
+                int bz = originZ + z;
+                for (int x = 0; x < cols; x++) {
+                    int bx = originX + x;
+                    int tx = (bx >> shift) << shift, tz = (bz >> shift) << shift;
+                    if (tile == null || tx != tileX || tz != tileZ) {
+                        final int fx = tx, fz = tz;
+                        tile = LocalTerrainProvider.lowPriority(() ->
+                                LocalTerrainProvider.getInstance().fetchHeightmap(fz, fx, fz + tileSize, fx + tileSize));
+                        tileX = tx;
+                        tileZ = tz;
+                    }
+                    surfaces[z * cols + x] = Math.min(HeightConverter.convertToMinecraftHeight(tile.heightmap[tile(bz, tileZ)][tile(bx, tileX)]), surfaceCap);
+                }
+            }
+            mask = CavernMask.sample(originX, originZ, cols, surfaces);
+            if (underlandsLogged.compareAndSet(false, true)) {
+                LOG.info("LODs include underlands caverns (distant_horizons.include_underlands=true); first LOD at ({},{}) has {} air runs",
+                        posX, posZ, mask.runCount());
+            }
+        }
 
         for (int z = 0; z < cols; z++) {
             int bz = originZ + z;
@@ -183,7 +211,22 @@ final class TtdLodGenerator implements IDhApiWorldGenerator {
 
                 points.clear();
                 int skin = Math.max(0, solidTop - SURFACE_DEPTH);
-                if (skin > 0) points.add(point(0, skin, stone, biome));
+                if (skin > 0) {
+                    int bottom = 0;
+                    if (mask != null) {
+                        // Stone body with the coarse underlands air pockets cut out (bottom-up order).
+                        int[] runs = mask.runs(x, z);
+                        for (int r = 0; r + 1 < runs.length; r += 2) {
+                            int a = clamp(runs[r] - minY, 1, skin - 1);
+                            int b = clamp(runs[r + 1] - minY, 1, skin - 1);
+                            if (b <= a || a < bottom) continue;
+                            if (a > bottom) points.add(point(bottom, a, stone, biome));
+                            points.add(DhApiTerrainDataPoint.create((byte) 0, 0, 0, a, b, air, biome));
+                            bottom = b;
+                        }
+                    }
+                    points.add(point(bottom, skin, stone, biome));
+                }
                 points.add(point(skin, solidTop, top, biome));
                 int cover = solidTop;
                 if (wet) {
@@ -200,6 +243,10 @@ final class TtdLodGenerator implements IDhApiWorldGenerator {
             }
         }
         return true;
+    }
+
+    private static int tile(int block, int tileOrigin) {
+        return block - tileOrigin;
     }
 
     private static DhApiTerrainDataPoint point(int bottom, int top, IDhApiBlockStateWrapper state, IDhApiBiomeWrapper biome) {

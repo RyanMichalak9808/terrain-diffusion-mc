@@ -15,7 +15,7 @@ import random
 import struct
 import sys
 
-DATA_VERSION = 5023  # Minecraft 26.3
+DATA_VERSION = 4671  # Minecraft 1.21.11. Not 26.3 (5023): 26.3 only datafixes templates older than its new format, so a 5023 template loads as empty. The game upgrades these on load.
 
 # ---------------------------------------------------------------------------------------------
 # Minimal NBT writer

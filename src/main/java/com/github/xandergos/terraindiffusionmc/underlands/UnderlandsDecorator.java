@@ -65,9 +65,10 @@ public final class UnderlandsDecorator {
     }
 
     /**
-     * Abyssal Vault, first version: a sunken deepslate hall with two side wings and a sealed
-     * treasury, built on an underlands cavern floor and propped up by pillars where the floor
-     * dips. Built in code from vanilla blocks; refined in a later phase.
+     * Abyssal Vault: a sunken deepslate hall with two side wings and a treasury, built only where
+     * an underlands cavern floor is flat and open across the whole footprint (3.5.4: before that it
+     * checked one column, so vaults could hang over drops on 24-block stubs or sit inside the rock).
+     * Foundations run down to the ground and the entrance gets a cleared doorstep.
      */
     static final class AbyssalVault {
         private static final BlockState BRICKS = Blocks.DEEPSLATE_BRICKS.defaultBlockState();
@@ -79,19 +80,98 @@ public final class UnderlandsDecorator {
         private static final BlockState SEA_LANTERN = Blocks.SEA_LANTERN.defaultBlockState();
         private static final BlockState AIR = Blocks.AIR.defaultBlockState();
 
+        /** Most the ground may fall away under the footprint (pillars fill it). */
+        static final int MAX_DROP = 10;
+        /** Most the ground may rise into the footprint (the rooms clear it). */
+        static final int MAX_BUMP = 2;
+        /** Hall height above the floor; the wings and treasury are 5. */
+        static final int HALL_HEIGHT = 8, WING_HEIGHT = 5;
+
         static boolean tryPlace(WorldGenLevel level, UnderlandsLayout layout, RandomSource random, int x, int z) {
-            int floor = findFloor(level, layout, x, z);
-            if (floor == Integer.MIN_VALUE) return false;
+            // Every floor under the centre column is a candidate, highest first: the first one where
+            // the whole footprint is open cavern (not a ledge or a pocket in the rock) wins.
+            // A few nearby centres are tried; all keep the footprint inside the 3x3 chunks that
+            // decoration may write to.
+            for (int[] o : new int[][]{{0, 0}, {4, -4}, {-4, 4}, {-4, -4}}) {
+                int cx = x + o[0], cz = z + o[1];
+                for (int floor : floorsUnder(level, layout, cx, cz)) {
+                    if (fits(level, layout, cx, cz, floor)) {
+                        build(level, layout, random, cx, cz, floor);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        static boolean inside(int dx, int dz) {
+            return (Math.abs(dx) <= 6 && Math.abs(dz) <= 6)
+                    || (Math.abs(dx) >= 7 && Math.abs(dx) <= 13 && Math.abs(dz) <= 3)
+                    || (Math.abs(dx) <= 3 && dz <= -7 && dz >= -13);
+        }
+
+        private static int heightAt(int dx, int dz) {
+            return Math.abs(dx) <= 6 && Math.abs(dz) <= 6 ? HALL_HEIGHT : WING_HEIGHT;
+        }
+
+        /**
+         * Whether the vault fits at {@code floor}: across the footprint (and the doorstep south of
+         * the entrance) the ground is within {@link #MAX_DROP} below and {@link #MAX_BUMP} above the
+         * floor, and the rooms' volume is open air, so the vault neither hangs over a drop nor ends up
+         * buried in the cavern wall.
+         */
+        static boolean fits(WorldGenLevel level, UnderlandsLayout layout, int x, int z, int floor) {
+            if (floor - MAX_DROP <= layout.minY() + 5) return false;
+            BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+            int samples = 0, blocked = 0;
+            for (int dx = -13; dx <= 13; dx += 2) {
+                for (int dz = -13; dz <= 10; dz += 2) {
+                    boolean doorstep = dz > 6 && Math.abs(dx) <= 2;
+                    if (!inside(dx, dz) && !doorstep) continue;
+                    samples++;
+                    int top = doorstep ? WING_HEIGHT - 1 : heightAt(dx, dz);
+                    // The room volume must be open: solid only in the lowest MAX_BUMP blocks.
+                    for (int y = floor + MAX_BUMP + 1; y <= floor + top; y++) {
+                        if (!open(level.getBlockState(p.set(x + dx, y, z + dz)))) {
+                            blocked++;
+                            break;
+                        }
+                    }
+                    // Ground close below.
+                    boolean ground = false;
+                    for (int y = floor + MAX_BUMP; y >= floor - MAX_DROP; y--) {
+                        if (!open(level.getBlockState(p.set(x + dx, y, z + dz)))) {
+                            ground = true;
+                            break;
+                        }
+                    }
+                    if (!ground) return false;
+                }
+            }
+            // A stalagmite or two may poke into a room; walls of rock may not.
+            return blocked * 20 <= samples;
+        }
+
+        private static boolean open(BlockState s) {
+            return s.isAir() || s.canBeReplaced();
+        }
+
+        private static void build(WorldGenLevel level, UnderlandsLayout layout, RandomSource random, int x, int z, int floor) {
             // Hall 13x13, wings 7x7 east and west, treasury 7x5 north, entrance south.
-            room(level, x - 6, floor, z - 6, x + 6, floor + 8, z + 6);
-            room(level, x - 13, floor, z - 3, x - 7, floor + 5, z + 3);
-            room(level, x + 7, floor, z - 3, x + 13, floor + 5, z + 3);
-            room(level, x - 3, floor, z - 13, x + 3, floor + 5, z - 7);
+            room(level, x - 6, floor, z - 6, x + 6, floor + HALL_HEIGHT, z + 6);
+            room(level, x - 13, floor, z - 3, x - 7, floor + WING_HEIGHT, z + 3);
+            room(level, x + 7, floor, z - 3, x + 13, floor + WING_HEIGHT, z + 3);
+            room(level, x - 3, floor, z - 13, x + 3, floor + WING_HEIGHT, z - 7);
             // Doorways (3 wide, 4 tall) through the shared walls, entrance in the south wall.
             clear(level, x - 7, floor + 1, z - 1, x - 6, floor + 4, z + 1);
             clear(level, x + 6, floor + 1, z - 1, x + 7, floor + 4, z + 1);
             clear(level, x - 1, floor + 1, z - 7, x + 1, floor + 4, z - 6);
             clear(level, x - 1, floor + 1, z + 6, x + 1, floor + 4, z + 6);
+            // Doorstep: a paved, cleared approach so the entrance is never sealed by rock.
+            clear(level, x - 2, floor + 1, z + 7, x + 2, floor + 4, z + 9);
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = 7; dz <= 9; dz++) set(level, x + dx, floor, z + dz, dz == 7 ? POLISHED : TILES);
+            }
             // Pillars inside the hall and lights.
             for (int[] p : new int[][]{{-3, -3}, {3, -3}, {-3, 3}, {3, 3}}) {
                 for (int y = floor + 1; y <= floor + 7; y++) set(level, x + p[0], y, z + p[1], y == floor + 4 ? CHISELED : POLISHED);
@@ -104,38 +184,38 @@ public final class UnderlandsDecorator {
             // Treasury chests.
             chest(level, random, x - 2, floor + 1, z - 12);
             chest(level, random, x + 2, floor + 1, z - 12);
-            // Foundations down to the cavern floor.
+            // Foundations: every column under the floor and the doorstep is filled all the way down
+            // to the cavern floor, so nothing is left hanging.
+            BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
             for (int dx = -13; dx <= 13; dx++) {
-                for (int dz = -13; dz <= 6; dz++) {
-                    boolean inside = (Math.abs(dx) <= 6 && Math.abs(dz) <= 6)
-                            || (Math.abs(dx) >= 7 && Math.abs(dz) <= 3)
-                            || (Math.abs(dx) <= 3 && dz <= -7);
-                    if (!inside) continue;
-                    for (int y = floor - 1; y > floor - 24 && y > layout.minY() + 5; y--) {
-                        BlockPos p = new BlockPos(x + dx, y, z + dz);
-                        BlockState s = level.getBlockState(p);
-                        if (!s.isAir() && s.getFluidState().isEmpty()) break;
+                for (int dz = -13; dz <= 9; dz++) {
+                    boolean doorstep = dz >= 7 && Math.abs(dx) <= 2;
+                    if (!inside(dx, dz) && !doorstep) continue;
+                    for (int y = floor - 1; y > layout.minY() + 5; y--) {
+                        BlockState s = level.getBlockState(p.set(x + dx, y, z + dz));
+                        if (!open(s) && s.getFluidState().isEmpty()) break;
                         level.setBlock(p, (dx + dz) % 4 == 0 ? BLACKSTONE : BRICKS, 2);
                     }
                 }
             }
-            return true;
         }
 
-        /** Highest underlands floor under (x, z) with at least 12 blocks of air above it. */
-        static int findFloor(WorldGenLevel level, UnderlandsLayout layout, int x, int z) {
+        /** Underlands floors under (x, z) with at least 12 blocks of air above, highest first. */
+        static int[] floorsUnder(WorldGenLevel level, UnderlandsLayout layout, int x, int z) {
             BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+            int[] found = new int[8];
+            int n = 0;
             int air = 0;
-            for (int y = layout.topY(); y > layout.floorY(); y--) {
+            for (int y = layout.topY(); y > layout.floorY() && n < found.length; y--) {
                 BlockState s = level.getBlockState(p.set(x, y, z));
                 if (s.isAir()) {
                     air++;
                 } else {
-                    if (air >= 12 && s.getFluidState().isEmpty()) return y;
+                    if (air >= 12 && s.getFluidState().isEmpty()) found[n++] = y;
                     air = 0;
                 }
             }
-            return Integer.MIN_VALUE;
+            return java.util.Arrays.copyOf(found, n);
         }
 
         private static void room(WorldGenLevel level, int x0, int y0, int z0, int x1, int y1, int z1) {

@@ -160,6 +160,17 @@ public final class TerrainDiffusionConfig {
         return Math.max(1, Math.min(max, readInt("distant_horizons.threads", 2)));
     }
 
+    /**
+     * Whether DH LODs also carry coarse underlands cavern air (sampled every 4 blocks across and 8
+     * down), so the deep caverns are not drawn as solid rock past the render distance. Off by
+     * default: it adds a Turbine pass per LOD. DH keeps LODs it already built, so delete the DH
+     * database (or use a new world) to see it on terrain DH has already covered.
+     */
+    public static boolean distantHorizonsIncludeUnderlands() {
+        String v = readAliased("distant_horizons.include_underlands", "dh_bridge.include_underlands");
+        return v != null && Boolean.parseBoolean(v.trim());
+    }
+
     // ---------------------------------------------------------------------
     // Voxy bridge (optional)
     // ---------------------------------------------------------------------
@@ -318,6 +329,30 @@ public final class TerrainDiffusionConfig {
      */
     public static String vanillaOreBlobs() {
         return readString("ores.vanilla_blobs", "reduced");
+    }
+
+    // ---------------------------------------------------------------------
+    // Telemetry (inference timing, cache hits, GPU memory in latest.log)
+    // ---------------------------------------------------------------------
+
+    /** Per-tile timing on the "finished generating region" lines plus the periodic summary. */
+    public static boolean telemetryEnabled() {
+        return readBoolean("telemetry.enabled", true);
+    }
+
+    /** Seconds between inference summaries while tiles are being requested (10 to 3600). */
+    public static int telemetrySummarySeconds() {
+        return Math.max(10, Math.min(3600, readInt("telemetry.summary_seconds", 60)));
+    }
+
+    /** A summary is also printed after this many built tiles, whichever comes first. */
+    public static int telemetrySummaryTiles() {
+        return Math.max(10, readInt("telemetry.summary_tiles", 100));
+    }
+
+    /** Read VRAM and GPU load from nvidia-smi for the summaries (NVIDIA cards only). */
+    public static boolean telemetryGpuQuery() {
+        return readBoolean("telemetry.gpu_query", true);
     }
 
     /** Simple Abyssal Vault structures on underlands cavern floors. */

@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.PriorityBlockingQueue;
+import com.github.xandergos.terraindiffusionmc.telemetry.InferenceTelemetry;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -405,6 +406,10 @@ public final class LocalTerrainProvider {
         CacheEntry cached = CACHE.get(key);
         if (cached != null) {
             cached.lastAccessed.set(CACHE_CLOCK.incrementAndGet());
+            if (InferenceTelemetry.enabled()) {
+                InferenceTelemetry.cacheHit();
+                InferenceTelemetry.maybeSummarize(INFERENCE_EXECUTOR.getQueue().size());
+            }
             return cached.data;
         }
 
@@ -421,7 +426,12 @@ public final class LocalTerrainProvider {
 
     private HeightmapData genHeightmap(CacheKey key, int i1, int j1, int i2, int j2) {
         int scale = WorldScaleManager.getCurrentScale();
+        boolean telemetry = InferenceTelemetry.enabled();
+        if (telemetry) InferenceTelemetry.cacheMiss();
+        long requestedAt = System.nanoTime();
         FutureTask<HeightmapData> task = new FutureTask<>(() -> {
+            long startedAt = System.nanoTime();
+            long[] modelBefore = InferenceTelemetry.modelNanos();
             long computedWindowCountBefore = pipeline.getTotalComputedWindowCount();
             HeightmapData data = scale <= 1
                     ? handle1x(i1, j1, i2, j2)
@@ -431,9 +441,14 @@ public final class LocalTerrainProvider {
             long newlyComputedWindowCount = computedWindowCountAfter - computedWindowCountBefore;
             int regionWidth = j2 - j1;
             int regionHeight = i2 - i1;
+            String timing = telemetry
+                    ? InferenceTelemetry.tileDone(newlyComputedWindowCount, startedAt - requestedAt,
+                            System.nanoTime() - startedAt, modelBefore)
+                    : "";
             LOG.info(
-                    "Terrain Diffusion ({}) finished generating region {}x{} ({} newly computed windows)",
-                    OnnxModel.getResolvedInferenceProvider(), regionWidth, regionHeight, newlyComputedWindowCount);
+                    "Terrain Diffusion ({}) finished generating region {}x{} ({} newly computed windows{})",
+                    OnnxModel.getResolvedInferenceProvider(), regionWidth, regionHeight, newlyComputedWindowCount, timing);
+            if (telemetry) InferenceTelemetry.maybeSummarize(INFERENCE_EXECUTOR.getQueue().size());
             CACHE.put(key, new CacheEntry(data, new AtomicLong(CACHE_CLOCK.incrementAndGet())));
             evictLruTo(MAX_CACHE_SIZE);
             PENDING.remove(key);
@@ -458,7 +473,9 @@ public final class LocalTerrainProvider {
             enqueue(toRun, PRIORITY_NORMAL);
         }
         try {
-            return toRun.get();
+            HeightmapData result = toRun.get();
+            if (telemetry) InferenceTelemetry.callerWaited(low, System.nanoTime() - requestedAt);
+            return result;
         } catch (Exception e) {
             PENDING.remove(key);
             PENDING_LOW.remove(key);

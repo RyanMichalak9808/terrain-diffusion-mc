@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.5.3 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.5.4 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -11,9 +11,15 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 - Optional: Distant Horizons 3.3+; Voxy 0.2.20+ (single player / LAN host); td-vanilla-structures (Vast Structures 1.0.5) for extra structures
 
 ## Downloads
-In `releases/3.5.1/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
-- Windows: run `get-3.5.1-cuda-jar.bat` (NVIDIA) or `get-3.5.1-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
-- Linux/macOS: `join-3.5.1-jars.sh`, then check the jar against `SHA256SUMS-3.5.1.txt`.
+In `releases/3.5.4/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
+- Windows: run `get-3.5.4-cuda-jar.bat` (NVIDIA) or `get-3.5.4-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
+- Linux/macOS: `join-3.5.4-jars.sh`, then check the jar against `SHA256SUMS-3.5.4.txt`.
+
+## 3.5.4: Playtest fixes and telemetry
+- **Overboost buildings now actually generate.** All 44 module templates were saved with the 26.3 data version, which 26.3 loads as an empty template. So castles, temples, bridges and underground ruins placed nothing: only their A* trail and leveled pad appeared, and `/locate` pointed at an empty spot. The templates are now marked as 1.21.11 data and the game upgrades them on load. Checked in-world: an underlands ruin now builds on its cavern floor with its foundations.
+- **Abyssal Vaults (the deepslate halls on cavern floors) no longer float or end up buried.** The site check used to look at one column; a vault could hang over a drop on 24-block pillars or sit inside the cavern wall with its door sealed. Now the whole footprint must be flat (ground within 10 blocks below, 2 above) and open, several spots and every floor of the column are tried, foundations run all the way down, and the entrance gets a cleared, paved doorstep. Checked on 5 vaults: solid underneath, open approach.
+- **Inference telemetry in `latest.log`.** Each "finished generating region" line now ends with its time, split into model time per model (base, decoder, coarse) and CPU time, plus time spent queued. Every 60 s (or 100 tiles) while terrain is generated, a summary line shows region-cache hits, tiles rebuilt from already computed windows vs fresh inference, model time per window, model switches caused by `inference.offload_models=true`, queue and chunk-worker wait times, Turbine cave totals, heap, and on NVIDIA cards VRAM used/free, GPU load, temperature and power (read from `nvidia-smi`, nothing native loaded; also logged once after the models load). Settings: `telemetry.enabled`, `telemetry.summary_seconds`, `telemetry.summary_tiles`, `telemetry.gpu_query`.
+- **Optional underlands caverns in Distant Horizons LODs:** `distant_horizons.include_underlands=true` (off by default) cuts coarse cavern air (4 blocks across, 8 down) into the LOD rock, so the deep caverns are not drawn as solid walls past render distance. DH keeps LODs it already built, so use a new world or clear DH's data to see it on covered terrain.
 
 ## 3.5.3: Surface cave entrances
 - Caves now have real ways in from the surface. About one in three 128x128 block areas of dry land gets one of:
