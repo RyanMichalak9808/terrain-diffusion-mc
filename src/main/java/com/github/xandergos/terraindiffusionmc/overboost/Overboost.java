@@ -216,7 +216,8 @@ public final class Overboost {
             String prov = "CPU (ONNX)";
             boolean gpu = false;
             if (wantGpu) {
-                String gpuProvider = TwinScroll.addGpuProvider(opts);
+                String gpuProvider = TwinScroll.addGpuProvider(opts,
+                        com.github.xandergos.terraindiffusionmc.twinscroll.VramBudgetManager.budget().overboostBytes(), false);
                 if (gpuProvider != null) {
                     prov = gpuProvider;
                     gpu = true;

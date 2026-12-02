@@ -1,6 +1,7 @@
 package com.github.xandergos.terraindiffusionmc.underlands;
 
 import com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig;
+import com.github.xandergos.terraindiffusionmc.telemetry.WorldgenTelemetry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
@@ -28,14 +29,36 @@ public final class UnderlandsDecorator {
     public static void decorate(WorldGenLevel level, ChunkAccess chunk) {
         UnderlandsSeed seed = Turbine.seed();
         if (seed == null) return;
+        WorldgenTelemetry.begin(WorldgenTelemetry.Stage.UNDERLANDS_DECOR);
+        try {
+            decorate(level, chunk, seed);
+        } finally {
+            WorldgenTelemetry.end(WorldgenTelemetry.Stage.UNDERLANDS_DECOR, chunk.getPos());
+        }
+    }
+
+    private static void decorate(WorldGenLevel level, ChunkAccess chunk, UnderlandsSeed seed) {
         UnderlandsLayout layout = seed.layout;
         int cx = chunk.getPos().getMinBlockX();
         int cz = chunk.getPos().getMinBlockZ();
         RandomSource random = RandomSource.create(UnderlandsSeed.mix(seed.seed ^ (cx * 341873128712L) ^ (cz * 132897987541L)));
         if (TerrainDiffusionConfig.motherlodesEnabled()) lichen(level, chunk, layout, random, cx, cz);
-        if (TerrainDiffusionConfig.abyssalVaultsEnabled() && random.nextInt(VAULT_RARITY) == 0) {
-            AbyssalVault.tryPlace(level, layout, random, cx + 8, cz + 8);
+        if (TerrainDiffusionConfig.abyssalVaultsEnabled() && rollVault(random)) {
+            boolean placed = AbyssalVault.tryPlace(level, layout, random, cx + 8, cz + 8);
+            WorldgenTelemetry.vault(placed, cx, cz);
         }
+    }
+
+    /**
+     * Whether this chunk tries for a vault. {@code underlands.abyssal_vault_rate} scales the base
+     * chance of 1 in {@value #VAULT_RARITY}; at exactly 1.0 the roll is the same as before 3.5.5, so
+     * existing worlds keep their vault spots in new chunks.
+     */
+    static boolean rollVault(RandomSource random) {
+        double rate = TerrainDiffusionConfig.abyssalVaultRate();
+        if (rate <= 0) return false;
+        if (rate == 1.0) return random.nextInt(VAULT_RARITY) == 0;
+        return random.nextDouble() < rate / VAULT_RARITY;
     }
 
     private static boolean isHostRock(BlockState s) {

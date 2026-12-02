@@ -4,16 +4,21 @@
   "package": "com.github.xandergos.terraindiffusionmc.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "BeardifierAccessor",
     "BiomeMixin",
     "ChunkGeneratorMixin",
     "FarLookupHeightMixin",
+    "LevelChunkSectionAccessor",
     "MinecartSpeedMixin",
     "MinecraftServerMixin",
     "NoiseBasedChunkGeneratorMixin",
+    "NoiseStageTimingMixin",
     "OverboostTrailMixin",
+    "TurbineV2FillMixin",
     "UnderlandsDecorationMixin",
     "UnderlandsFluidMixin",
-    "VanillaOreBlobMixin"
+    "VanillaOreBlobMixin",
+    "WorldgenStageTimingMixin"
   ],
   "injectors": {
     "defaultRequire": 1

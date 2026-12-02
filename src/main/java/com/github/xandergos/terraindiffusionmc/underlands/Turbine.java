@@ -5,6 +5,7 @@ import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
 import com.github.xandergos.terraindiffusionmc.twinscroll.TwinScroll;
+import com.github.xandergos.terraindiffusionmc.twinscroll.VramBudgetManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -132,6 +133,11 @@ public final class Turbine {
                 gp, gb, gpuNanos.get() / 1e6, jp, javaNanos.get() / 1e6);
     }
 
+    /** Cumulative counters: GPU points, GPU batches, GPU nanos, Java points, Java nanos. */
+    public static long[] counters() {
+        return new long[]{gpuPoints.get(), gpuBatches.get(), gpuNanos.get(), javaPoints.get(), javaNanos.get()};
+    }
+
     public static void resetStats() {
         gpuPoints.set(0);
         gpuBatches.set(0);
@@ -249,7 +255,8 @@ public final class Turbine {
                 owned.add(put(feed, UnderlandsProgram.IN_Y, y, shape));
                 owned.add(put(feed, UnderlandsProgram.IN_Z, z, shape));
                 owned.add(put(feed, UnderlandsProgram.IN_SURFACE, s, shape));
-                try (OrtSession.Result result = session.run(feed)) {
+                try (VramBudgetManager.Permit gate = VramBudgetManager.acquire(onGpu);
+                     OrtSession.Result result = session.run(feed)) {
                     float[][] out = new float[UnderlandsProgram.OUTPUTS.length][];
                     for (int i = 0; i < out.length; i++) {
                         OnnxTensor t = (OnnxTensor) result.get(UnderlandsProgram.OUTPUTS[i]).orElseThrow();

@@ -1,6 +1,7 @@
 package com.github.xandergos.terraindiffusionmc.pipeline;
 
 import com.github.xandergos.terraindiffusionmc.telemetry.InferenceTelemetry;
+import com.github.xandergos.terraindiffusionmc.twinscroll.VramBudgetManager;
 import com.github.xandergos.terraindiffusionmc.infinitetensor.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -190,9 +191,13 @@ public final class WorldPipeline implements AutoCloseable {
             System.arraycopy(scaledIn, 0, xIn, 0, 6 * S * S);
             System.arraycopy(condMixed, 0, xIn, 6 * S * S, 5 * S * S);
 
-            long tCoarse = InferenceTelemetry.start();
-            float[] modelOut = coarseModel.runModel(
-                    xIn, new long[]{1, 11, S, S}, new float[]{cnoise}, condInputs, condShapes);
+            float[] modelOut;
+            long tCoarse;
+            try (var gpu = VramBudgetManager.acquire(onGpu())) {
+                tCoarse = InferenceTelemetry.start();
+                modelOut = coarseModel.runModel(
+                        xIn, new long[]{1, 11, S, S}, new float[]{cnoise}, condInputs, condShapes);
+            }
             InferenceTelemetry.modelCall(InferenceTelemetry.COARSE, tCoarse);
             sample = sched.step(modelOut, sample);
         }
@@ -293,10 +298,14 @@ public final class WorldPipeline implements AutoCloseable {
         float[] noiseLabels = new float[batch];
         for (int b = 0; b < batch; b++) noiseLabels[b] = t;
 
-        long tBase = InferenceTelemetry.start();
-        float[] predBatch = baseModel.runModel(
-                modelInBatch, new long[]{batch, 5, S, S},
-                noiseLabels, new float[][]{condInputBatch}, new long[][]{{batch, 58}});
+        float[] predBatch;
+        long tBase;
+        try (var gpu = VramBudgetManager.acquire(onGpu())) {
+            tBase = InferenceTelemetry.start();
+            predBatch = baseModel.runModel(
+                    modelInBatch, new long[]{batch, 5, S, S},
+                    noiseLabels, new float[][]{condInputBatch}, new long[][]{{batch, 58}});
+        }
         InferenceTelemetry.modelCall(InferenceTelemetry.BASE, tBase);
 
         // Build outputs: pred = -raw_model_out; sample = cos(t)*xT - sin(t)*sigma_data*pred
@@ -415,8 +424,12 @@ public final class WorldPipeline implements AutoCloseable {
         System.arraycopy(upsampled, 0, modelIn, S * S, 4 * S * S);
 
         LOG.debug("Decoder model called for chunk ({}, {}) tile pixels [{}, {}]-[{}, {}]", wi[1], wi[2], i1, j1, i1 + S, j1 + S);
-        long tDecoder = InferenceTelemetry.start();
-        float[] rawPred = decoderModel.runModel(modelIn, new long[]{1, 5, S, S}, new float[]{t}, null, null);
+        float[] rawPred;
+        long tDecoder;
+        try (var gpu = VramBudgetManager.acquire(onGpu())) {
+            tDecoder = InferenceTelemetry.start();
+            rawPred = decoderModel.runModel(modelIn, new long[]{1, 5, S, S}, new float[]{t}, null, null);
+        }
         InferenceTelemetry.modelCall(InferenceTelemetry.DECODER, tDecoder);
 
         // sample = cos(t)*xT - sin(t)*sigma_data*(-rawPred); then / sigma_data
@@ -664,5 +677,11 @@ public final class WorldPipeline implements AutoCloseable {
             baseModel.close();
             decoderModel.close();
         }
+    }
+
+    /** Whether the diffusion models run on a GPU provider (only then do they take the shared GPU gate). */
+    private static boolean onGpu() {
+        String p = OnnxModel.getResolvedInferenceProvider();
+        return "CUDA".equals(p) || "DirectML".equals(p);
     }
 }

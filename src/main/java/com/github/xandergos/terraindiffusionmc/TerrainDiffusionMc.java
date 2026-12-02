@@ -85,6 +85,9 @@ public class TerrainDiffusionMc implements ModInitializer {
         {
                 dispatcher.register(literal("td-explore").executes(TerrainDiffusionMc::executeExplore));
                 dispatcher.register(literal("td-status").executes(TerrainDiffusionMc::executeStatus));
+                dispatcher.register(literal("td-reload")
+                        .requires(net.minecraft.commands.Commands.hasPermission(net.minecraft.commands.Commands.LEVEL_GAMEMASTERS))
+                        .executes(TerrainDiffusionMc::executeReload));
                 com.github.xandergos.terraindiffusionmc.underlands.UnderlandsDebugCommands.register(dispatcher);
                 com.github.xandergos.terraindiffusionmc.regions.RegionDebugCommands.register(dispatcher);
                 com.github.xandergos.terraindiffusionmc.travel.TravelTestCommands.register(dispatcher);
@@ -107,12 +110,34 @@ public class TerrainDiffusionMc implements ModInitializer {
                         com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.turbineGpuBatch(),
                         com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.turbineBatchWindowMicros(),
                         com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.turbineGpuMinPoints()));
+        com.github.xandergos.terraindiffusionmc.twinscroll.VramBudgetManager.logBudget();
+        com.github.xandergos.terraindiffusionmc.underlands.TurbineV2.configure(layout);
         double entrances = com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.caveEntrances();
         CaveEntrances.configure(entrances > 0 && com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.noiseCavesEnabled()
                 ? new CaveEntrances(Turbine.seed(), entrances,
                         com.github.xandergos.terraindiffusionmc.world.TerrainColumns::surfaceY)
                 : null);
         LOG.info("Cave entrances: {}", entrances > 0 ? "x" + entrances : "off");
+    }
+
+    /**
+     * {@code /td-reload}: re-reads terrain-diffusion-mc.properties and rebuilds the Turbine v1 and v2
+     * sessions (closing their tensors and buffers first), so VRAM caps, the GPU gate, backends and
+     * batch sizes change without a restart. The diffusion models keep their sessions (their loader is
+     * the guarded cuDNN 8.9.7 setup); world-shape settings apply to new worlds.
+     */
+    private static int executeReload(CommandContext<CommandSourceStack> ctx) {
+        try {
+            com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.reload();
+            if (Turbine.seed() != null) configureUnderlands(ctx.getSource().getServer().overworld());
+            LOG.info("/td-reload: config re-read; {}", com.github.xandergos.terraindiffusionmc.twinscroll.TwinScroll.status());
+            ctx.getSource().sendSuccess(() -> Component.literal("Terrain Diffusion config reloaded: Turbine "
+                    + Turbine.status() + ", Turbine v2 " + com.github.xandergos.terraindiffusionmc.underlands.TurbineV2.status()), true);
+        } catch (Exception e) {
+            LOG.error("/td-reload failed", e);
+            ctx.getSource().sendFailure(Component.literal("Reload failed: " + e.getMessage()));
+        }
+        return 1;
     }
 
     /** Prints which inference backend is active so GPU setups can be checked in game or from the console. */

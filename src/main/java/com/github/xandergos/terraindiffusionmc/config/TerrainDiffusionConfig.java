@@ -28,6 +28,35 @@ public final class TerrainDiffusionConfig {
         }
     }
 
+    /**
+     * Re-reads the bundled defaults and the user's config file (for {@code /td-reload}). Settings
+     * that are read when a world loads (scale, cave layout) only change for new worlds; the
+     * inference ones (VRAM caps, Turbine backend and batch, GPU gate) apply when the sessions are
+     * rebuilt by the reload command.
+     */
+    public static synchronized void reload() {
+        Properties fresh = new Properties();
+        Properties user = new Properties();
+        try (InputStream in = TerrainDiffusionConfig.class.getResourceAsStream(RESOURCE_PATH)) {
+            if (in != null) fresh.load(in);
+        } catch (IOException e) {
+            System.err.println("Failed to reload default config: " + e.getMessage());
+        }
+        Path configPath = resolveConfigPath();
+        if (configPath != null && Files.exists(configPath)) {
+            try (InputStream in = Files.newInputStream(configPath)) {
+                user.load(in);
+            } catch (IOException e) {
+                System.err.println("Failed to reload config file: " + e.getMessage());
+            }
+        }
+        fresh.putAll(user);
+        PROPERTIES.clear();
+        PROPERTIES.putAll(fresh);
+        USER.clear();
+        USER.putAll(user);
+    }
+
     private TerrainDiffusionConfig() {
     }
 
@@ -209,9 +238,48 @@ public final class TerrainDiffusionConfig {
      * only by what a model asks for, smallest VRAM footprint) or {@code kNextPowerOfTwo}.
      */
     public static String twinScrollArenaExtendStrategy() {
-        String v = PROPERTIES.getProperty("twinscroll.arena_extend_strategy");
+        String v = readAliased("inference.cuda.arena_extend_strategy", "twinscroll.arena_extend_strategy");
         if (v != null && v.trim().equalsIgnoreCase("kNextPowerOfTwo")) return "kNextPowerOfTwo";
         return "kSameAsRequested";
+    }
+
+    // ---------------------------------------------------------------------
+    // VRAM budget and GPU gate (Turbine v2)
+    // ---------------------------------------------------------------------
+
+    /** VRAM the three diffusion models may use, in MB (reserved in the ceiling; their loader is guarded). */
+    public static int diffusionVramLimitMb() {
+        return Math.max(256, readInt("inference.diffusion.vram_limit_mb", 1536));
+    }
+
+    /** VRAM cap for the Turbine (and Overboost) sessions, in MB, applied as CUDA gpu_mem_limit. */
+    public static int turbineVramLimitMb() {
+        return Math.max(128, readInt("inference.turbine.vram_limit_mb", 1024));
+    }
+
+    /** Combined ceiling: if diffusion + turbine exceed it, both are scaled down proportionally (0 = no ceiling). */
+    public static int totalVramCeilingMb() {
+        return Math.max(0, readInt("inference.total_vram_ceiling_mb", 3072));
+    }
+
+    /** cuDNN convolution algorithm search for TwinScroll sessions: HEURISTIC (default), DEFAULT or EXHAUSTIVE. */
+    public static String cudnnAlgoSearch() {
+        String v = PROPERTIES.getProperty("inference.cuda.cudnn_algo_search", "HEURISTIC").trim().toUpperCase(java.util.Locale.ROOT);
+        return v.equals("EXHAUSTIVE") || v.equals("DEFAULT") ? v : "HEURISTIC";
+    }
+
+    /**
+     * Ask ONNX Runtime to capture Turbine v2 as a CUDA graph. ONNX Runtime only allows that when the
+     * inputs and outputs already live in GPU memory, which its Java API (1.18) cannot arrange, so the
+     * session falls back to normal launches when the capture is refused. Off by default.
+     */
+    public static boolean cudaGraphs() {
+        return readBoolean("inference.cuda.enable_cuda_graph", false);
+    }
+
+    /** How many GPU model runs (diffusion and Turbine) may overlap: 1 (default), 2 for headless pregen, 0 = no gate. */
+    public static int gpuConcurrency() {
+        return Math.max(0, Math.min(8, readInt("inference.gpu_concurrency", 1)));
     }
 
     /**
@@ -238,6 +306,34 @@ public final class TerrainDiffusionConfig {
     }
 
     /** Requests smaller than this many points are computed in Java even when the GPU is active. Old key: {@code underlands.gpu_min_points}. */
+    /**
+     * 2 (default): Turbine v2 writes Terrain Diffusion chunks' terrain directly instead of vanilla's
+     * per-block noise fill. 1: vanilla noise fill (3.5.4 behaviour). Changing it on an existing world
+     * can leave small seams where old and new chunks meet.
+     */
+    public static int turbineVersion() {
+        return readInt("twinscroll.turbine.version", 2) <= 1 ? 1 : 2;
+    }
+
+    /** Where the Turbine v2 per-block kernel runs: auto (GPU if available), gpu, onnx-cpu or java. Identical output. */
+    public static String turbineV2Kernel() {
+        String v = readString("twinscroll.turbine.v2_kernel", "auto");
+        return switch (v) {
+            case "gpu", "onnx-cpu", "java" -> v;
+            default -> "auto";
+        };
+    }
+
+    /** Chunks per Turbine v2 GPU batch: 4 for live play, 8 or 16 for headless pre-generation. */
+    public static int turbineV2Batch() {
+        return Math.max(1, Math.min(32, readInt("twinscroll.turbine.v2_batch", 4)));
+    }
+
+    /** Microseconds the Turbine v2 dispatcher waits to fill a batch. */
+    public static int turbineV2WindowMicros() {
+        return Math.max(0, Math.min(20000, readInt("twinscroll.turbine.v2_window_us", 1000)));
+    }
+
     public static int turbineGpuMinPoints() {
         return Math.max(0, readAliasedInt("twinscroll.turbine.gpu_min_points", "underlands.gpu_min_points", 512));
     }
@@ -355,9 +451,33 @@ public final class TerrainDiffusionConfig {
         return readBoolean("telemetry.gpu_query", true);
     }
 
+    /** A chunk stage slower than this many ms gets a warning with the likely cause (0 = off). */
+    public static long telemetrySlowChunkMs() {
+        return Math.max(0, readInt("telemetry.slow_chunk_ms", 3000));
+    }
+
+    /** Stop-the-world GC pauses longer than this many ms are logged with heap before/after (0 = off). */
+    public static long telemetryGcPauseWarnMs() {
+        return Math.max(0, readInt("telemetry.gc_pause_warn_ms", 500));
+    }
+
+    /** One log line per Abyssal Vault built, with its position. */
+    public static boolean telemetryLogStructures() {
+        return readBoolean("telemetry.log_structures", true);
+    }
+
     /** Simple Abyssal Vault structures on underlands cavern floors. */
     public static boolean abyssalVaultsEnabled() {
         return readBoolean("underlands.abyssal_vaults", true);
+    }
+
+    /**
+     * How often chunks over an underlands floor try for an Abyssal Vault, as a multiplier of the
+     * base chance (1 in 56 chunks). 0 = none, 0.5 = half as many, 3 = three times as many. Each try
+     * still needs a flat, open cavern floor, so the real count depends on the caves. Clamped 0 to 20.
+     */
+    public static double abyssalVaultRate() {
+        return clampDouble(readDouble("underlands.abyssal_vault_rate", 1.0), 0.0, 20.0);
     }
 
     /**
