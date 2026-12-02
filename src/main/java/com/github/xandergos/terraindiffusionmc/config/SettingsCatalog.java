@@ -168,7 +168,7 @@ public final class SettingsCatalog {
         bool("caves.reach_summits", CAVES, "Carvers reach summits", Applies.NEW_CHUNKS,
                 "Carver bands above sea level run to the top of the world.");
         bool("underlands.abyssal_vaults", CAVES, "Abyssal Vaults", Applies.NEW_CHUNKS,
-                "Small vault structures on underlands cavern floors.");
+                "Modular vaults on underlands cavern floors, assembled from 32 underground rooms.");
         doubleSetting("underlands.abyssal_vault_rate", CAVES, "Abyssal Vault rate", Applies.NEW_CHUNKS, 0, 20,
                 "1 = about one try per 56 underlands chunks. 0 = none.");
         bool("ores.motherlodes", CAVES, "Ore motherlodes", Applies.NEW_CHUNKS,

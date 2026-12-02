@@ -147,13 +147,13 @@ public final class WorldgenTelemetry {
     }
 
     /** One Abyssal Vault roll that passed the rate check, and whether a vault was built. */
-    public static void vault(boolean built, int blockX, int blockZ) {
+    public static void vault(com.github.xandergos.terraindiffusionmc.overboost.vault.VaultBuilder.Result built, int blockX, int blockZ) {
         vaultTries.incrementAndGet();
-        if (built) {
+        if (built != null) {
             vaultBuilt.incrementAndGet();
             long n = totalVaults.incrementAndGet();
             if (TerrainDiffusionConfig.telemetryLogStructures()) {
-                LOG.info("Abyssal Vault #{} built near x={} z={}", n, blockX + 8, blockZ + 8);
+                LOG.info("Abyssal Vault #{} built at x={} y={} z={}: {}", n, built.centerX(), built.floorY(), built.centerZ(), built.describe());
             }
         }
     }

@@ -97,6 +97,7 @@ public class TerrainDiffusionMc implements ModInitializer {
                 com.github.xandergos.terraindiffusionmc.travel.TravelTestCommands.register(dispatcher);
                 com.github.xandergos.terraindiffusionmc.overboost.OverboostCommands.register(dispatcher);
                 com.github.xandergos.terraindiffusionmc.config.ConfigCommand.register(dispatcher);
+                com.github.xandergos.terraindiffusionmc.overboost.vault.VaultCommands.register(dispatcher);
         });
     }
 

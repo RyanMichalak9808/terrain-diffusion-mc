@@ -623,7 +623,7 @@ public final class TerrainDiffusionConfig {
         return readBoolean("telemetry.log_structures", true);
     }
 
-    /** Simple Abyssal Vault structures on underlands cavern floors. */
+    /** Modular Abyssal Vaults on underlands cavern floors (see overboost.vault.VaultPlanner). */
     public static boolean abyssalVaultsEnabled() {
         return readBoolean("underlands.abyssal_vaults", true);
     }

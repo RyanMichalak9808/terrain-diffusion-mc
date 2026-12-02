@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.8.0 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.8.1 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -11,9 +11,18 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 - Optional: Distant Horizons 3.3+; Voxy 0.2.20+ (single player / LAN host); td-vanilla-structures (Vast Structures 1.0.5) for extra structures
 
 ## Downloads
-In `releases/3.8.0/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
-- Windows: run `get-3.8.0-cuda-jar.bat` (NVIDIA) or `get-3.8.0-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
-- Linux/macOS: `join-3.8.0-jars.sh`, then check the jar against `SHA256SUMS-3.8.0.txt`.
+In `releases/3.8.1/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
+- Windows: run `get-3.8.1-cuda-jar.bat` (NVIDIA) or `get-3.8.1-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
+- Linux/macOS: `join-3.8.1-jars.sh`, then check the jar against `SHA256SUMS-3.8.1.txt`.
+
+## 3.8.1: Modular Abyssal Vaults
+- **Every Abyssal Vault is different now.** Until 3.8.0 every vault was the same hard-coded building (a 13x13 hall, two wings and a treasury); Overboost never touched them. Now Overboost's vault assembler grows each vault from modules over the cavern floor that is actually open there, so its size and shape follow the cave: from 4 cells in a small pocket up to 24 cells (about 37x37 blocks) on a wide floor.
+  - **32 underground modules.** Halls (2x2 cells): great hall, flooded hall, mushroom grove, throne room, collapsed hall, chapter house. Long rooms (1x2): gallery, library, crypt, forge, barracks, prison, ore store, aqueduct. Rooms: treasury, shrine, ossuary, well, cistern, geode nook, storeroom, alchemy room, watchtower, crossing, rotunda, sculk nook, lantern room, map room. Corridors: plain, colonnade, chasm bridge over a pit, ruined passage. A vault avoids repeating a room.
+  - **8 palettes:** abyssal deepslate, basalt forge, tuff waterworks (oxidized copper), calcite geode, mud catacomb, amber halls (resin bricks), mossy undercroft, dripstone shrine. Deeper vaults lean toward the darker ones. **3 gate styles:** arch with lanterns, portcullis, light pylons.
+  - Same rules as the surface blueprints: one gate facing out, every room reachable from it, loops between some rooms, and the treasure (the same two ancient-city chests as before) in the room farthest from the gate.
+  - Kept from 3.5.4: every cell needs ground close below and open cavern above, foundations run down to the ground, the doorstep is paved and cleared. New: no vault opens next to lava or water (a test vault had lava pour in through its doorstep), the ground just past the doorstep must be within a jump, so the gate is never stranded on a ledge, and vaults start only in every third chunk along x and z so two can never overlap. The overall number of vaults per `underlands.abyssal_vault_rate` is unchanged, but vault spots in existing seeds move.
+  - Checked on a CPU test server in three fresh worlds (seeds 424242 and 9001, about 150 vaults at rate 20): a walk test from each gate reached both treasure chests in every vault. Vault building costs about 0.5 ms per chunk on average.
+  - Operator tools: `/td-vault plan <seed>`, `/td-vault build <x> <y> <z> <seed>`, `/td-vault dump <x> <y> <z> <name>`; offline renders with `tools/overboost/vault_render.py`, walk test with `tools/overboost/vault_walk.py`. Each vault built is logged with its palette, modules and gate position.
 
 ## 3.8.0: Turbine v3, the fused material pass
 - **Surface blocks, deepslate, ores and bedrock no longer rewrite the chunk block by block.** After the terrain step, Minecraft's "materials" pass walks every column from the surface down to bedrock, reading each block back out of the chunk and writing deepslate, ores, dirt, grass, sand and so on one at a time. Profiling showed that reading and writing was about three quarters of that step; the rules themselves were the small part. Turbine v3 runs the same pass on the block array Turbine v2 already holds in memory, calls the same rules with the same inputs in the same order, then packs each changed section into Minecraft's storage once. Measured on the same 256 chunks at scale 3: **materials went from 7.5 to 4.6 ms of CPU per chunk**.
