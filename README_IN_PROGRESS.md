@@ -23,6 +23,9 @@ Built on the SIGGRAPH 2026 *InfiniteDiffusion* research by `xandergos`, this edi
 | **Java** | **Java 25** | **Java 25** | Older Java versions fail to initialize native ONNX/CUDA libraries |
 | **Storage** | **~3 GB** free | SSD with **5+ GB** free | Models download automatically on your first online launch |
 
+**NOTE:** This build is GTX 10__ Compatible. This was designed with a GTX1070 in mind. Newer cards can also run this but will not be fully efficient (see development plans down below)
+**ALSO NOTE:** You can run this mod with no graphics card, however it will be very slow.
+
 ---
 
 ## What's New vs. Original Terrain Diffusion
