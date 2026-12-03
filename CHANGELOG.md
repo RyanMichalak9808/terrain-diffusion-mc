@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.8.3 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.8.4 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -11,9 +11,13 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 - Optional: Distant Horizons 3.3+; Voxy 0.2.20+ (single player / LAN host); td-vanilla-structures (Vast Structures 1.0.5) for extra structures
 
 ## Downloads
-In `releases/3.8.3/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
-- Windows: run `get-3.8.3-cuda-jar.bat` (NVIDIA) or `get-3.8.3-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
-- Linux/macOS: `join-3.8.3-jars.sh`, then check the jar against `SHA256SUMS-3.8.3.txt`.
+In `releases/3.8.4/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
+- Windows: run `get-3.8.4-cuda-jar.bat` (NVIDIA) or `get-3.8.4-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
+- Linux/macOS: `join-3.8.4-jars.sh`, then check the jar against `SHA256SUMS-3.8.4.txt`.
+
+## 3.8.4: Terrain models no longer sit on the heap
+- **About 1.1 GB less Java heap for the whole session.** Each terrain model (coarse, base, decoder) kept its full file in a byte array on the heap after loading, in every mode, so GPU sessions could be rebuilt from it when `inference.offload_models=true`. With `offload_models=false` (every preset since 3.7.0) and on CPU those bytes were never used again. Now only the file's location is kept, and an offloaded model is reloaded straight from the optimized model file on disk (the same file, so the same model). Measured on the test server after 256 chunks: live byte arrays went from **1,195 MB to 54 MB**. Tiles still build normally with offloading on (44 tile builds, each reloading models from disk).
+- How the GPU is set up (CUDA, cuDNN, DirectML, the provider options) is unchanged. `OnnxModel.java` is one of the GPU guardrail files; it was re-locked in `gradle/gpu-guardrail.sha256` with Ryan's approval.
 
 ## 3.8.3: Turbine v2 and v3 are one engine
 - **One Turbine v3.** The direct terrain writer (3.6.0's "Turbine v2") and the fused material pass (3.8.0's "Turbine v3") are now a single engine, Turbine v3, with one on/off setting. Every Terrain Diffusion chunk gets both: terrain written straight into the chunk (per-block step on the GPU on the CUDA build), then bedrock, ores, deepslate and surface blocks worked out on the same block array. The worlds it makes are unchanged (re-checked block by block against vanilla's material pass: 544 chunks, 0 differences).
@@ -27,7 +31,7 @@ Measured on a test server: the same 256 chunks at scale 3, tiles already built, 
 - **Fewer copies when sections are written.** Turbine v2 (cave/terrain sections) and Turbine v3 (materials) built each section through Minecraft's `PalettedContainer.unpack`, which copies the packed data twice more. They now hand their packed array straight to the section. Same blocks: the deep (Turbine) sections of the test chunks are byte-identical before and after; the only differences are near-surface feature sections, and an unchanged control run differs from itself in the same places by the same amount.
 - **Allocation:** worker threads went from 3.74 to 3.22 GB for the run (about 14% less), total from 17.3 to 15.1 MB per chunk (94 to 84 MB/s). Chunk speed is unchanged on CPU (5.4 to 5.5 chunks/s); the gain is a heap that stays smaller and fewer, shorter GCs on long pregens.
 - Looked at and left alone: there is no unbounded queue between worldgen threads and the GPU (every tile and Turbine request blocks its thread, so at most one per thread is in flight); uniform sections already use single-value palettes (sharing one container between chunks would corrupt worlds, since containers are written in place later); the 44 Overboost templates are held by Minecraft's template manager as parsed blocks (about 33,000 blocks, around 2 MB), not as NBT trees; off-heap buffers for the inference thread would save little (it allocates about 5% of the total).
-- **Not changed, needs your OK:** the terrain models' bytes (about 1.1 GB) stay on the Java heap for the whole session, even with `inference.offload_models=false` where they are never used again. Fixing that means editing the guarded `OnnxModel.java`.
+- **Not changed, needs your OK:** the terrain models' bytes (about 1.1 GB) stay on the Java heap for the whole session, even with `inference.offload_models=false` where they are never used again. Fixing that means editing the guarded `OnnxModel.java`. (Done in 3.8.4.)
 
 ## 3.8.1: Modular Abyssal Vaults
 - **Every Abyssal Vault is different now.** Until 3.8.0 every vault was the same hard-coded building (a 13x13 hall, two wings and a treasury); Overboost never touched them. Now Overboost's vault assembler grows each vault from modules over the cavern floor that is actually open there, so its size and shape follow the cave: from 4 cells in a small pocket up to 24 cells (about 37x37 blocks) on a wide floor.

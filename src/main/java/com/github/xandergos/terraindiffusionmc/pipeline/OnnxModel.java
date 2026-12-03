@@ -44,7 +44,13 @@ public final class OnnxModel implements AutoCloseable {
     private static OrtSession activeGpuSession = null;
 
     private final OrtEnvironment env;
-    private final byte[] optimizedModelBytes;
+    /**
+     * The model file GPU sessions are rebuilt from when offload_models=true (the optimized cache
+     * file, or the source model when optimization failed). Until 3.8.4 the model's bytes were kept
+     * on the Java heap instead, for the whole session and in every mode: about 1.1 GB for the three
+     * terrain models, never used again with offload_models=false or on CPU.
+     */
+    private final Path reloadModelPath;
     private final String name;
     private OrtSession cpuSession;    // non-null in CPU-only mode
     private OrtSession gpuSession;    // non-null when offload_models=false
@@ -53,11 +59,14 @@ public final class OnnxModel implements AutoCloseable {
         private final byte[] modelBytes;
         private final Path optimizedModelPath;
         private final boolean loadedFromCache;
+        /** The file on disk that holds exactly {@link #modelBytes}. */
+        private final Path modelBytesPath;
 
-        private OptimizedModelLoadResult(byte[] modelBytes, Path optimizedModelPath, boolean loadedFromCache) {
+        private OptimizedModelLoadResult(byte[] modelBytes, Path optimizedModelPath, boolean loadedFromCache, Path modelBytesPath) {
             this.modelBytes = modelBytes;
             this.optimizedModelPath = optimizedModelPath;
             this.loadedFromCache = loadedFromCache;
+            this.modelBytesPath = modelBytesPath;
         }
     }
 
@@ -67,11 +76,11 @@ public final class OnnxModel implements AutoCloseable {
             long start = System.currentTimeMillis();
             this.env = OrtEnvironment.getEnvironment(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR);
             byte[] sourceModelBytes = Files.readAllBytes(modelFilePath);
-            OptimizedModelLoadResult initialOptimizedModelLoadResult = optimizeModelAtRuntime(sourceModelBytes, false);
-            byte[] loadedModelBytes;
+            OptimizedModelLoadResult initialOptimizedModelLoadResult = optimizeModelAtRuntime(modelFilePath, sourceModelBytes, false);
+            Path loadedModelPath;
             try {
                 initializeModelSession(initialOptimizedModelLoadResult.modelBytes, start);
-                loadedModelBytes = initialOptimizedModelLoadResult.modelBytes;
+                loadedModelPath = initialOptimizedModelLoadResult.modelBytesPath;
             } catch (Exception initialLoadException) {
                 if (!initialOptimizedModelLoadResult.loadedFromCache) {
                     throw initialLoadException;
@@ -80,11 +89,12 @@ public final class OnnxModel implements AutoCloseable {
                 LOG.warn("Cached optimized ONNX model '{}' failed to load. Rebuilding cache: {}",
                         name, initialLoadException.getMessage());
                 deleteOptimizedCacheFile(initialOptimizedModelLoadResult.optimizedModelPath);
-                OptimizedModelLoadResult rebuiltOptimizedModelLoadResult = optimizeModelAtRuntime(sourceModelBytes, true);
+                OptimizedModelLoadResult rebuiltOptimizedModelLoadResult = optimizeModelAtRuntime(modelFilePath, sourceModelBytes, true);
                 initializeModelSession(rebuiltOptimizedModelLoadResult.modelBytes, start);
-                loadedModelBytes = rebuiltOptimizedModelLoadResult.modelBytes;
+                loadedModelPath = rebuiltOptimizedModelLoadResult.modelBytesPath;
             }
-            this.optimizedModelBytes = loadedModelBytes;
+            // Only the path is kept: the byte arrays above become garbage when the constructor returns.
+            this.reloadModelPath = loadedModelPath;
         } catch (Exception e) {
             throw new RuntimeException("Failed to load ONNX model: " + modelFilePath, e);
         }
@@ -94,12 +104,12 @@ public final class OnnxModel implements AutoCloseable {
      * Optimizes model bytes and caches the optimized file in the config directory.
      * Falls back to the source model bytes if optimization or cache I/O fails.
      */
-    private OptimizedModelLoadResult optimizeModelAtRuntime(byte[] sourceModelBytes, boolean forceRebuildFromSource) {
+    private OptimizedModelLoadResult optimizeModelAtRuntime(Path sourceModelPath, byte[] sourceModelBytes, boolean forceRebuildFromSource) {
         Path optimizedModelPath = resolveOptimizedModelPath(sourceModelBytes);
         try {
             if (!forceRebuildFromSource && Files.exists(optimizedModelPath)) {
                 byte[] cachedOptimizedModelBytes = Files.readAllBytes(optimizedModelPath);
-                return new OptimizedModelLoadResult(cachedOptimizedModelBytes, optimizedModelPath, true);
+                return new OptimizedModelLoadResult(cachedOptimizedModelBytes, optimizedModelPath, true, optimizedModelPath);
             }
 
             Files.createDirectories(optimizedModelPath.getParent());
@@ -120,11 +130,11 @@ public final class OnnxModel implements AutoCloseable {
             );
             LOG.info("Optimized ONNX model '{}' at runtime ({} KB -> {} KB)",
                     name, sourceModelBytes.length / 1024, optimizedModelBytesFromDisk.length / 1024);
-            return new OptimizedModelLoadResult(optimizedModelBytesFromDisk, optimizedModelPath, false);
+            return new OptimizedModelLoadResult(optimizedModelBytesFromDisk, optimizedModelPath, false, optimizedModelPath);
         } catch (Exception optimizationException) {
             LOG.warn("Runtime ONNX optimization failed for '{}', using source model bytes: {}",
                     name, optimizationException.getMessage());
-            return new OptimizedModelLoadResult(sourceModelBytes, optimizedModelPath, false);
+            return new OptimizedModelLoadResult(sourceModelBytes, optimizedModelPath, false, sourceModelPath);
         }
     }
 
@@ -174,7 +184,7 @@ public final class OnnxModel implements AutoCloseable {
         }
         this.cpuSession = null;
         this.gpuSession = null;
-        LOG.info("ONNX model '{}' bytes cached in CPU RAM ({} KB) in {} ms",
+        LOG.info("ONNX model '{}' ready to load on demand from disk ({} KB) in {} ms",
                 name, modelBytes.length / 1024, System.currentTimeMillis() - startMillis);
     }
 
@@ -269,7 +279,7 @@ public final class OnnxModel implements AutoCloseable {
 
     /**
      * Evicts the current GPU session if this model doesn't hold the slot,
-     * then creates a fresh GPU session from CPU-cached weights.
+     * then creates a fresh GPU session from the model file on disk.
      * Must be called under GPU_SLOT_LOCK.
      */
     private void claimGpuSlot() {
@@ -287,7 +297,7 @@ public final class OnnxModel implements AutoCloseable {
             OrtSession.SessionOptions opts = new OrtSession.SessionOptions();
             opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
             addGpuProvider(opts);
-            activeGpuSession = env.createSession(optimizedModelBytes, opts);
+            activeGpuSession = env.createSession(reloadModelPath.toAbsolutePath().toString(), opts);
             gpuSlotHolder = this;
             LOG.debug("GPU session ready for '{}'", name);
         } catch (OrtException e) {
