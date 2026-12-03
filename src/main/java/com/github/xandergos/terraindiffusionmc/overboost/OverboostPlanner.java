@@ -363,7 +363,7 @@ public final class OverboostPlanner {
         Blueprint bp = Blueprint.decode(out);
         int count = bp.count();
         if (count < TerrainDiffusionConfig.overboostMinModules()) {
-            return none(cx, cz, theme.id + " blueprint too small (" + count + " modules)");
+            return none(cx, cz, theme.id + " blueprint too small (" + count + " modules; " + bp.repairs + ")");
         }
         List<Blueprint.Module> modules = bp.modules();
         int gx = bp.gate % G, gz = bp.gate / G, gr = bp.rot[bp.gate];

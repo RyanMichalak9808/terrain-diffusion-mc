@@ -129,14 +129,15 @@ public final class OverboostCommands {
         Map<String, Integer> tally = new HashMap<>();
         for (ChunkPos s : sites) {
             boolean under = OverboostPlanner.underlandsSite(level.getSeed(), s.x(), s.z());
-            if (!theme.equals("any") && under != theme.equals("underlands_ruin")) {
+            if (!theme.equals("any") && !theme.equals("all") && under != theme.equals("underlands_ruin")) {
                 tally.merge(under ? "underlands (skipped)" : "surface (skipped)", 1, Integer::sum);
                 continue;
             }
             OverboostPlanner.Plan p = OverboostPlanner.plan(level.getSeed(), s.x(), s.z(), probe(level));
             String id = p.theme() == null ? "none: " + p.reason().replaceAll("[ (].*", "") : p.theme().id;
             tally.merge(id, 1, Integer::sum);
-            if ((theme.equals("any") ? p.theme() != null : id.equals(theme)) && shown < 12) {
+            boolean all = theme.equals("all"); // every site, built or not, with its reason
+            if ((all || (theme.equals("any") ? p.theme() != null : id.equals(theme))) && shown < (all ? 64 : 12)) {
                 say(ctx, describe(p));
                 shown++;
             }

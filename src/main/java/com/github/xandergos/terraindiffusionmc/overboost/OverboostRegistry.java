@@ -11,6 +11,7 @@ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
 public final class OverboostRegistry {
     public static StructureType<OverboostStructure> STRUCTURE_TYPE;
     public static StructurePieceType MODULE_PIECE;
+    public static StructurePieceType DOORWAY_PIECE;
 
     private OverboostRegistry() {
     }
@@ -19,6 +20,8 @@ public final class OverboostRegistry {
         STRUCTURE_TYPE = Registry.register(BuiltInRegistries.STRUCTURE_TYPE, id("overboost"), () -> OverboostStructure.CODEC);
         MODULE_PIECE = Registry.register(BuiltInRegistries.STRUCTURE_PIECE, id("overboost_module"),
                 (StructurePieceType.StructureTemplateType) OverboostModulePiece::new);
+        DOORWAY_PIECE = Registry.register(BuiltInRegistries.STRUCTURE_PIECE, id("overboost_doorway"),
+                (StructurePieceType.ContextlessType) OverboostDoorwayPiece::new);
         Registry.register(BuiltInRegistries.STRUCTURE_PROCESSOR, id("foundation"), FoundationProcessor.CODEC);
     }
 

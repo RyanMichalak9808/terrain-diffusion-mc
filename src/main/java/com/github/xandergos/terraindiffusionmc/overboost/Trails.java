@@ -16,6 +16,27 @@ public final class Trails {
     private Trails() {
     }
 
+    /**
+     * Plans trails off the chunk workers. A trail's A* can expand 100k+ states (over a second on a
+     * slow CPU); run inline it stalled a C2ME/worldgen worker at the structure-starts step. The
+     * structure-starts step now only queues the plan here, and the feature step (several
+     * statuses later) normally finds it done. A daemon thread at low priority so it yields to
+     * generation and never keeps the JVM alive.
+     */
+    private static final java.util.concurrent.ExecutorService PLANNER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "TTD-Trail-Planner");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY + 1);
+        return t;
+    });
+
+    /** Queues {@link #get} on the planner thread unless the trail is already planned or queued. */
+    public static void prefetch(OverboostPlanner.Plan plan) {
+        if (plan.theme() == null || !plan.theme().surface || plan.approximate()) return;
+        if (CACHE.containsKey(OverboostPlanner.key(plan.siteChunkX(), plan.siteChunkZ()))) return;
+        PLANNER.execute(() -> get(plan));
+    }
+
     static void clear() {
         CACHE.clear();
     }

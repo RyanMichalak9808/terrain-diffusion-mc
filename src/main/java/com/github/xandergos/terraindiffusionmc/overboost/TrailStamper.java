@@ -52,7 +52,7 @@ public final class TrailStamper {
         }
     }
 
-    /** Plans (and caches) every site plan and trail that can reach this chunk. */
+    /** Plans (and caches) every site plan that can reach this chunk, and queues their trails on the planner thread. */
     public static void warm(long seed, ChunkPos cp) {
         if (!TerrainDiffusionConfig.overboostEnabled() || !TerrainDiffusionConfig.overboostTrails() || !OverboostSites.active()) return;
         int reach = TerrainDiffusionConfig.overboostTrailMaxRadius() + OverboostPlanner.PATCH / 2 + 48;
@@ -60,7 +60,7 @@ public final class TrailStamper {
             if (OverboostPlanner.underlandsSite(seed, site.x(), site.z())) continue;
             try {
                 OverboostPlanner.Plan plan = OverboostPlanner.plan(seed, site.x(), site.z(), null);
-                if (plan.theme() != null && plan.theme().surface) Trails.get(plan);
+                if (plan.theme() != null && plan.theme().surface) Trails.prefetch(plan);
             } catch (Throwable t) {
                 LOG.warn("Overboost trail warm-up failed for site {}: {}", site, t.toString());
             }
@@ -143,7 +143,14 @@ public final class TrailStamper {
         for (int y = ground + 1; y <= top; y++) {
             set(level, p, x, y, z, (x + y + z) % 4 == 0 ? Blocks.MOSSY_STONE_BRICKS.defaultBlockState() : Blocks.STONE_BRICKS.defaultBlockState());
         }
-        if (drop >= 3) set(level, p, x, top + 1, z, Blocks.COBBLESTONE_WALL.defaultBlockState());
+        if (drop >= 3) {
+            set(level, p, x, top + 1, z, Blocks.COBBLESTONE_WALL.defaultBlockState());
+            // Worldgen writes don't update neighbour shapes, so a wall placed here stays a lone post
+            // (most visible over caves, where every edge column gets one). Mark it so the chunk
+            // joins it to its neighbours (also across chunk borders) when it becomes a full chunk.
+            p.set(x, top + 1, z);
+            if (p.getY() > level.getMinY() && p.getY() < level.getMaxY()) level.getChunk(p).markPosForPostProcessing(p.immutable());
+        }
     }
 
     static void clearHeadroom(WorldGenLevel level, BlockPos.MutableBlockPos p, int x, int z, int top, boolean onlyVegetation) {

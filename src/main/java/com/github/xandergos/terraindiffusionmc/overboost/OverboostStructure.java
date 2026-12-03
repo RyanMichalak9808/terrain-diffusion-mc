@@ -60,6 +60,12 @@ public class OverboostStructure extends Structure {
                 builder.addPiece(new OverboostModulePiece(context.structureTemplateManager(), theme, m.name(),
                         new BlockPos(plan.cellMinX(m), plan.floorY(m), plan.cellMinZ(m)), m.rot()));
             }
+            // Doorways go last so each chunk cuts them after placing the templates they pass through.
+            for (Blueprint.Doorway d : Blueprint.doorways(plan.modules())) {
+                int walkY = plan.anchorY() + Overboost.TIER * d.level() + 1;
+                builder.addPiece(new OverboostDoorwayPiece(plan.originX() + d.minX(), plan.originZ() + d.minZ(),
+                        plan.originX() + d.maxX(), plan.originZ() + d.maxZ(), walkY));
+            }
         }));
     }
 

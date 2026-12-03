@@ -18,8 +18,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.RailShape;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -27,7 +29,7 @@ import net.minecraft.world.phys.Vec3;
  *
  * <ul>
  *   <li><b>Dirt paths:</b> a transient movement-speed attribute modifier while a player (or the
- *       mount they ride) stands on {@code minecraft:dirt_path}. Attribute modifiers are synced to
+ *       mount they ride) stands on {@code minecraft:dirt_path} (or a bottom cobblestone slab, as trails use on half steps). Attribute modifiers are synced to
  *       every client by vanilla's attribute packet, and the client's own movement code applies
  *       them, so an unmodded client moves at the boosted speed with no rubber-banding.</li>
  *   <li><b>Fast rails:</b> {@link #minecartMaxSpeed} raises the old (non-experimental) minecart
@@ -103,9 +105,18 @@ public final class TravelBoosts {
     private static boolean isOnDirtPath(Entity entity) {
         // Dirt path is 15/16 of a block tall, so the block "on" is the path itself; checking the
         // block at the feet as well covers snow layers or carpets some builders put on paths.
-        if (entity.getBlockStateOn().is(Blocks.DIRT_PATH)) return true;
+        if (isPathSurface(entity.getBlockStateOn())) return true;
         BlockPos feet = BlockPos.containing(entity.getX(), entity.getY() - 0.2, entity.getZ());
-        return entity.level().getBlockState(feet).is(Blocks.DIRT_PATH);
+        return isPathSurface(entity.level().getBlockState(feet));
+    }
+
+    /**
+     * Blocks that count as path: dirt path, and the bottom cobblestone slabs the Overboost trails
+     * lay on half-block steps, so climbing a trail doesn't drop the boost on every other block.
+     */
+    static boolean isPathSurface(BlockState state) {
+        return state.is(Blocks.DIRT_PATH)
+                || state.is(Blocks.COBBLESTONE_SLAB) && state.getValue(SlabBlock.TYPE) == SlabType.BOTTOM;
     }
 
     // ---------------------------------------------------------------------------------------

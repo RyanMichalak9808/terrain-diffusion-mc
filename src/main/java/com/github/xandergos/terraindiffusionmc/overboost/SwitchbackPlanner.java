@@ -123,10 +123,19 @@ public final class SwitchbackPlanner {
         int n = w * hgt;
         int[] height = new int[n];
         boolean[] blocked = new boolean[n];
+        // The structure's footprint (plus the 2-block margin) as a box, to skip the per-module test away from it.
+        int fx0 = Integer.MAX_VALUE, fz0 = Integer.MAX_VALUE, fx1 = Integer.MIN_VALUE, fz1 = Integer.MIN_VALUE;
+        for (Blueprint.Module m : plan.modules()) {
+            fx0 = Math.min(fx0, plan.cellMinX(m) - 2);
+            fz0 = Math.min(fz0, plan.cellMinZ(m) - 2);
+            fx1 = Math.max(fx1, plan.cellMinX(m) + 10);
+            fz1 = Math.max(fz1, plan.cellMinZ(m) + 10);
+        }
         for (int i = 0; i < hgt; i++) {
             for (int j = 0; j < w; j++) {
                 int bx = x0 + j * cell + cell / 2, bz = z0 + i * cell + cell / 2;
                 height[i * w + j] = g.at(bx, bz);
+                if (bx < fx0 || bx >= fx1 || bz < fz0 || bz >= fz1) continue;
                 for (Blueprint.Module m : plan.modules()) {
                     int mx = plan.cellMinX(m), mz = plan.cellMinZ(m);
                     if (bx >= mx - 2 && bx < mx + 10 && bz >= mz - 2 && bz < mz + 10) {

@@ -6,8 +6,9 @@ import java.util.List;
 
 /**
  * Turns Overboost's raw grid into a placeable blueprint and repairs what a network can get wrong:
- * exactly one gatehouse that opens outward, a single connected compound reachable from it, and a
- * stair wherever two neighbouring floors are one tier apart.
+ * exactly one gatehouse that opens outward, a single connected compound reachable from it, floors
+ * levelled so neighbouring modules meet at the same height (with stairs where the ground climbs a
+ * tier), and doorways cut wherever two neighbours meet.
  */
 public final class Blueprint {
     public static final int EMPTY = 0, GATEHOUSE = 1, WALL = 2, CORNER = 3, TOWER = 4, HALL = 5, COURTYARD = 6,
@@ -60,7 +61,7 @@ public final class Blueprint {
         }
         b.repairGate(out);
         b.keepGateComponent();
-        b.repairStairs();
+        b.levelFloors();
         return b;
     }
 
@@ -155,41 +156,138 @@ public final class Blueprint {
         return k == COURTYARD || k == TERRACE;
     }
 
-    /** Walks out from the gatehouse; a one-tier step between open floors becomes a stair. */
-    private void repairStairs() {
+    /**
+     * Tiers the ground may stand above a levelled floor before the cell becomes a stair instead: a
+     * module set one tier into a slope still opens onto its neighbours (its template box cuts the
+     * room out of the hill), deeper than that it would be a buried box.
+     */
+    static final int MAX_BURY = 1;
+
+    /** The floor level at a cell's edge on side {@code r}: a stair's far end is one tier up. */
+    static int edgeLevel(int kind, int rot, int level, int r) {
+        if (kind == STAIR && r == rot) return level + 1;
+        return level;
+    }
+
+    /** Whether a cell can be walked into from side {@code r}: a stair only along its own axis. */
+    static boolean opensTo(int kind, int rot, int r) {
+        return kind != STAIR || r == rot || r == ((rot + 2) & 3);
+    }
+
+    /**
+     * Makes the compound walkable. The network's per-cell floor levels follow the ground, so
+     * neighbouring modules often sat one or more tiers apart and every boundary between them was
+     * a wall face. Walking out from the gatehouse, each cell now takes the floor level of the
+     * cell it is entered from; where the ground wants it a tier higher or lower and the cell is an
+     * open one (courtyard or terrace), it becomes a stair that climbs or descends that tier
+     * instead. Where the ground climbs more than {@link #MAX_BURY} tiers above the floor it would
+     * get, any module gives way to a climbing stair, so a compound walks up a peak instead of
+     * burying its upper half. Cells only reachable through a stair's walled side are dropped.
+     */
+    private void levelFloors() {
         if (gate < 0) return;
+        int[] raw = level.clone();
+        // The network's own stairs are re-derived from the levels, so start them as open floor.
+        for (int c = 0; c < G * G; c++) if (kind[c] == STAIR) kind[c] = COURTYARD;
         boolean[] seen = new boolean[G * G];
         ArrayDeque<Integer> q = new ArrayDeque<>();
         q.add(gate);
         seen[gate] = true;
-        int made = 0;
+        int stairs = 0, moved = 0, buried = 0, converted = 0;
         while (!q.isEmpty()) {
             int a = q.poll();
             int ax = a % G, az = a / G;
             for (int r = 0; r < 4; r++) {
+                if (!opensTo(kind[a], rot[a], r)) continue;
                 int bx = ax + DX[r], bz = az + DZ[r];
                 if (!occupied(bx, bz)) continue;
                 int b = bz * G + bx;
                 if (seen[b]) continue;
+                int exit = edgeLevel(kind[a], rot[a], level[a], r);
+                int want = raw[b];
+                if (want != exit && open(kind[b]) || want - exit > MAX_BURY && kind[b] != SANCTUM) {
+                    // An open cell takes any one-tier step; any other cell gives way to a stair
+                    // only where the ground climbs too far to sink it into the slope.
+                    if (!open(kind[b])) converted++;
+                    kind[b] = STAIR;
+                    if (want > exit) {
+                        rot[b] = r;            // climbs away from a
+                        level[b] = exit;
+                    } else {
+                        rot[b] = (r + 2) & 3;  // climbs back toward a, so it descends going in
+                        level[b] = exit - 1;
+                    }
+                    stairs++;
+                } else {
+                    if (level[b] != exit) moved++;
+                    level[b] = exit;
+                }
                 seen[b] = true;
                 q.add(b);
-                int d = level[b] - level[a];
-                if (Math.abs(d) != 1 || kind[a] == STAIR || kind[b] == STAIR) continue;
-                if (d == 1 && open(kind[b])) {
-                    // b becomes a stair entered from a at a's level, climbing away from a.
-                    kind[b] = STAIR;
-                    rot[b] = r;
-                    level[b] = level[a];
-                    made++;
-                } else if (d == -1 && open(kind[b])) {
-                    // Going down: b becomes a stair that climbs back toward a.
-                    kind[b] = STAIR;
-                    rot[b] = (r + 2) & 3;
-                    made++;
+            }
+        }
+        for (int c = 0; c < G * G; c++) {
+            if (kind[c] != EMPTY && !seen[c]) {
+                kind[c] = EMPTY;
+                buried++;
+            }
+        }
+        if (stairs > 0) repairs.add("added " + stairs + " stairs (" + converted + " in place of buried modules)");
+        if (moved > 0) repairs.add("levelled " + moved + " floors to their neighbours");
+        if (buried > 0) repairs.add("dropped " + buried + " cells only reachable through a stair's side");
+    }
+
+    /**
+     * A doorway between two neighbouring modules that meet at the same floor level: a 2-wide,
+     * 3-high opening cut through both modules' facing walls (two blocks deep into each). Stairs
+     * are open at both ends already, so only their neighbour is cut.
+     *
+     * @param minX,minZ,maxX,maxZ the cut's columns, inclusive (world, relative to the patch origin)
+     * @param level the floor level (tiers) the doorway's floor sits on
+     */
+    public record Doorway(int minX, int minZ, int maxX, int maxZ, int level) {
+    }
+
+    /** Doorways for every pair of 4-neighbours that meet at the same floor level. Offsets are relative to the patch origin. */
+    public static List<Doorway> doorways(List<Module> modules) {
+        Module[] at = new Module[G * G];
+        for (Module m : modules) at[m.cellZ() * G + m.cellX()] = m;
+        List<Doorway> out = new ArrayList<>();
+        for (Module a : modules) {
+            for (int r = 1; r <= 2; r++) { // east and south: each pair once
+                int bx = a.cellX() + DX[r], bz = a.cellZ() + DZ[r];
+                if (!inside(bx, bz)) continue;
+                Module b = at[bz * G + bx];
+                if (b == null) continue;
+                int rb = (r + 2) & 3;
+                if (!opensTo(a.kind(), a.rot(), r) || !opensTo(b.kind(), b.rot(), rb)) continue;
+                int la = edgeLevel(a.kind(), a.rot(), a.level(), r);
+                if (la != edgeLevel(b.kind(), b.rot(), b.level(), rb)) continue;
+                // Columns along the shared edge. A wall or corner keeps a ladder at its local x=3
+                // behind the front face, so a cut through one uses columns 1-2 (which never map to
+                // local 3 under any rotation); everything else gets the centred 3-4.
+                boolean offCentre = frontFaces(a, r) || frontFaces(b, rb);
+                int lo = offCentre ? 1 : 3, hi = lo + 1;
+                boolean cutA = a.kind() != STAIR, cutB = b.kind() != STAIR;
+                if (!cutA && !cutB) continue;
+                int ax0 = a.cellX() * CELL, az0 = a.cellZ() * CELL;
+                if (r == 1) { // b is east of a: the boundary is at x = ax0 + 8
+                    int x0 = ax0 + (cutA ? 6 : 8), x1 = ax0 + (cutB ? 9 : 7);
+                    out.add(new Doorway(x0, az0 + lo, x1, az0 + hi, la));
+                } else {      // b is south of a: the boundary is at z = az0 + 8
+                    int z0 = az0 + (cutA ? 6 : 8), z1 = az0 + (cutB ? 9 : 7);
+                    out.add(new Doorway(ax0 + lo, z0, ax0 + hi, z1, la));
                 }
             }
         }
-        if (made > 0) repairs.add("added " + made + " stairs");
+        return out;
+    }
+
+    static final int CELL = Overboost.CELL;
+
+    /** Whether side {@code r} of a wall or corner module is its solid front (the ladder side). */
+    private static boolean frontFaces(Module m, int r) {
+        return (m.kind() == WALL || m.kind() == CORNER) && r == m.rot();
     }
 
     public List<Module> modules() {

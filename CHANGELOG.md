@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.8.5 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.8.6 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -11,9 +11,17 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 - Optional: Distant Horizons 3.3+; Voxy 0.2.20+ (single player / LAN host); td-vanilla-structures (Vast Structures 1.0.6) for extra structures
 
 ## Downloads
-In `releases/3.8.5/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
-- Windows: run `get-3.8.5-cuda-jar.bat` (NVIDIA) or `get-3.8.5-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
-- Linux/macOS: `join-3.8.5-jars.sh`, then check the jar against `SHA256SUMS-3.8.5.txt`.
+In `releases/3.8.6/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
+- Windows: run `get-3.8.6-cuda-jar.bat` (NVIDIA) or `get-3.8.6-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
+- Linux/macOS: `join-3.8.6-jars.sh`, then check the jar against `SHA256SUMS-3.8.6.txt`.
+
+## 3.8.6: Overboost buildings you can walk through, tidier trails
+- **Modules meet at the same height.** Overboost gave every 8x8 module its own floor level to follow the ground, so neighbouring modules often sat a tier (6 blocks) or more apart and walking from one to the next ran into a wall. Floors are now levelled outward from the gatehouse: each module takes the floor of the module you enter it from. Where the ground climbs or falls a tier, a courtyard or terrace becomes a stair; where it climbs more than one tier, the module there gives way to a climbing stair (the sanctum never does), so temples walk up their peak instead of burying half the building.
+- **Doorways between modules.** Neighbouring modules that meet at the same floor now get a 2-wide, 3-high doorway cut through both facing walls (ladders and loot containers are left alone). Checked on a test server with a new walk check (`tools/overboost/structure_walk.py`): a cliffside fortress and a mountain temple, 36 of 36 modules reachable on foot from the gate in each.
+- **Path wall rails connect.** The cobblestone wall rail on trail retaining walls was placed as lone posts (worldgen doesn't update block shapes), most visible over caves where every edge gets one. They now join up, also across chunk borders.
+- **Cobblestone slabs count as path.** The dirt path speed boost now also applies on bottom cobblestone slabs, which trails use on half-block steps, so climbing a trail no longer speeds you up and slows you down every other block.
+- **Trail planning off the chunk workers.** A trail's A* search (sometimes 100k+ steps, over a second) ran on a chunk worker at the structure-starts step and stalled it. It now runs on its own low-priority thread, queued at that step, and is normally done before the chunk reaches the feature step. The search itself is unchanged.
+- `/td-overboost find all <x> <z> <radius>` lists every site with the reason it did or didn't build.
 
 ## 3.8.5: Fewer diamonds, entrances and underground structures
 From Ryan's playtest. Only chunks generated after the update change.
