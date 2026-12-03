@@ -158,7 +158,7 @@ public final class SettingsCatalog {
         bool("caves.noise_caves", CAVES, "Underlands caves", Applies.NEW_CHUNKS,
                 "The layered cave field and the underlands. Off = no noise caves at all.");
         doubleSetting("caves.entrances", CAVES, "Surface cave entrances", Applies.NEW_CHUNKS, 0, 2.5,
-                "Tunnels, sinkholes and ravine mouths into the first cave tier. 1 = default, 0 = off.");
+                "Tunnels, sinkholes and ravine mouths into the first cave tier. 0.1 = default, 1 = ten times as many, 0 = off.");
         bool("caves.vanilla_carvers", CAVES, "Vanilla carvers", Applies.NEW_CHUNKS,
                 "Old worm caves and canyons, plus other mods' carvers. The next three only matter when on.");
         bool("caves.lift_carvers", CAVES, "Lift carvers into mountains", Applies.NEW_CHUNKS,
@@ -170,11 +170,11 @@ public final class SettingsCatalog {
         bool("underlands.abyssal_vaults", CAVES, "Abyssal Vaults", Applies.NEW_CHUNKS,
                 "Modular vaults on underlands cavern floors, assembled from 32 underground rooms.");
         doubleSetting("underlands.abyssal_vault_rate", CAVES, "Abyssal Vault rate", Applies.NEW_CHUNKS, 0, 20,
-                "1 = about one try per 56 underlands chunks. 0 = none.");
+                "0.07 = default (about one try per 800 underlands chunks), 1 = one per 56. 0 = none.");
         bool("ores.motherlodes", CAVES, "Ore motherlodes", Applies.NEW_CHUNKS,
-                "Rare 40-80 block deposits tied to the terrain above.");
+                "Rare 40-80 block deposits tied to the terrain above. Diamonds and emeralds come in a few small clusters per deposit.");
         choice("ores.vanilla_blobs", CAVES, "Vanilla ore blobs", Applies.NEW_CHUNKS, List.of("keep", "reduced", "off"),
-                "reduced keeps one in four.");
+                "reduced keeps one in four (diamonds one in eight).");
 
         // Biomes & spawn
         bool("worldgen.provinces", WORLD, "Provinces", Applies.NEW_CHUNKS,
@@ -192,7 +192,7 @@ public final class SettingsCatalog {
         choice("twinscroll.overboost.backend", OVERBOOST, "Overboost backend", Applies.NOW, List.of("auto", "gpu", "cpu"),
                 "auto = GPU when available, else CPU (fast enough either way).");
         doubleSetting("twinscroll.overboost.underlands_share", OVERBOOST, "Underlands ruin share", Applies.NEW_CHUNKS, 0, 1,
-                "Share of sites built as ruins in the cavern below.");
+                "Share of sites built as ruins in the cavern below. 0.02 = default (was 0.25); lowering it does not add surface buildings.");
         intSetting("twinscroll.overboost.min_modules", OVERBOOST, "Minimum modules", Applies.NEW_CHUNKS, 1, 200,
                 "Smallest blueprint that gets built.");
         intSetting("twinscroll.overboost.bridge_min_depth", OVERBOOST, "Bridge valley depth", Applies.NEW_CHUNKS, 4, 256,

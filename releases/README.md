@@ -2,7 +2,8 @@
 
 Each release has its own folder. Inside it, a build that has several files (jar parts plus a download script) gets its own subfolder, such as `3.5.1/cuda/`. A build that is a single jar sits directly in the release folder.
 
-- [`3.8.4/`](3.8.4/): Minecraft 26.3 (current)
+- [`3.8.5/`](3.8.5/): Minecraft 26.3 (current)
+- [`3.8.4/`](3.8.4/): Minecraft 26.3
 - [`3.8.3/`](3.8.3/): Minecraft 26.3
 - [`3.8.2/`](3.8.2/): Minecraft 26.3
 - [`3.8.1/`](3.8.1/): Minecraft 26.3
@@ -15,21 +16,21 @@ Each release has its own folder. Inside it, a build that has several files (jar 
 - [`3.5.1/`](3.5.1/): Minecraft 26.3
 - [`2.2.0/`](2.2.0/): Minecraft 1.21.11 (old)
 
-## 3.8.4 for Minecraft 26.3 (current)
+## 3.8.5 for Minecraft 26.3 (current)
 
-Files are in [`3.8.4/`](3.8.4/): the CUDA and CPU builds each have their own subfolder ([`cuda/`](3.8.4/cuda/), [`cpu/`](3.8.4/cpu/)) with their parts and download script, and the single-file Windows jar sits directly in `3.8.4/`. Needs Fabric Loader 0.20.1+, Fabric API and **Java 25**. Each jar is split into parts because GitHub refuses files over 100 MB.
+Files are in [`3.8.5/`](3.8.5/): the CUDA and CPU builds each have their own subfolder ([`cuda/`](3.8.5/cuda/), [`cpu/`](3.8.5/cpu/)) with their parts and download script, and the single-file Windows jar sits directly in `3.8.5/`. Needs Fabric Loader 0.20.1+, Fabric API and **Java 25**. Each jar is split into parts because GitHub refuses files over 100 MB.
 
 **Windows:** download the script for the jar you want and double-click it. It downloads the parts, joins them and checks the result. The finished jar appears next to the script, ready for your `mods` folder.
 
 | Build | Script | Needs |
 |-------|--------|-------|
-| **CUDA** (NVIDIA, GTX 1070 / 10-series OK) | [`get-3.8.4-cuda-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.8.4/cuda/get-3.8.4-cuda-jar.bat) (4 parts, 374 MB) | CUDA 12.x + **cuDNN 8.9.7** on PATH, see [`CUDA_INSTALL.md`](../CUDA_INSTALL.md) |
-| **Windows** (DirectML, any modern GPU) | [`terrain-diffusion-mc-3.8.4-windows+26.3.jar`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.8.4/terrain-diffusion-mc-3.8.4-windows%2B26.3.jar) (single file, 14 MB, no script needed) | Nothing |
-| **CPU** (any machine, slower) | [`get-3.8.4-cpu-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.8.4/cpu/get-3.8.4-cpu-jar.bat) (2 parts, 102 MB) | Nothing |
+| **CUDA** (NVIDIA, GTX 1070 / 10-series OK) | [`get-3.8.5-cuda-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.8.5/cuda/get-3.8.5-cuda-jar.bat) (4 parts, 374 MB) | CUDA 12.x + **cuDNN 8.9.7** on PATH, see [`CUDA_INSTALL.md`](../CUDA_INSTALL.md) |
+| **Windows** (DirectML, any modern GPU) | [`terrain-diffusion-mc-3.8.5-windows+26.3.jar`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.8.5/terrain-diffusion-mc-3.8.5-windows%2B26.3.jar) (single file, 14 MB, no script needed) | Nothing |
+| **CPU** (any machine, slower) | [`get-3.8.5-cpu-jar.bat`](https://github.com/RyanMichalak9808/terrain-diffusion-mc/raw/master/releases/3.8.5/cpu/get-3.8.5-cpu-jar.bat) (2 parts, 102 MB) | Nothing |
 
-**Linux/macOS, or if you cloned the repo:** run `3.8.4/join-3.8.4-jars.sh`. It joins whichever parts are present and checks them against [`SHA256SUMS-3.8.4.txt`](3.8.4/SHA256SUMS-3.8.4.txt).
+**Linux/macOS, or if you cloned the repo:** run `3.8.5/join-3.8.5-jars.sh`. It joins whichever parts are present and checks them against [`SHA256SUMS-3.8.5.txt`](3.8.5/SHA256SUMS-3.8.5.txt).
 
-3.8.4 frees about 1.1 GB of Java heap: the terrain models are no longer kept in memory as raw bytes after they load (an offloaded model is reloaded from its file on disk instead). Same terrain as 3.8.3, existing worlds are fine. Includes everything from 3.8.3 and before. See [`CHANGELOG.md`](../CHANGELOG.md).
+3.8.5 rebalances generation from the playtest: far fewer diamonds (small clusters instead of whole diamond deposits, and half the vanilla diamond blobs), cave entrances at 0.1, Abyssal Vaults and Underlands Ruins about 12-14x rarer. Existing configs still on the old defaults are updated once at startup. Only new chunks change. Includes 3.8.4 (about 1.1 GB less heap) and everything before. See [`CHANGELOG.md`](../CHANGELOG.md).
 ## 3.8.3 for Minecraft 26.3
 
 Files are in [`3.8.3/`](3.8.3/): the CUDA and CPU builds each have their own subfolder ([`cuda/`](3.8.3/cuda/), [`cpu/`](3.8.3/cpu/)) with their parts and download script, and the single-file Windows jar sits directly in `3.8.3/`. Needs Fabric Loader 0.20.1+, Fabric API and **Java 25**. Each jar is split into parts because GitHub refuses files over 100 MB.

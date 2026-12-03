@@ -80,6 +80,7 @@ public final class ConfigService {
      * Runs during mod initialization, so restart-only values (device, offload) apply right away.
      */
     public static void applyFirstBootPreset(boolean dedicatedServer) {
+        migrateBalance();
         if (!TerrainDiffusionConfig.createdThisBoot()) {
             LOG.info("TTD settings: active preset {} ({}, {} build). Change with the TTD Settings button or /td-config preset <name>.",
                     activePreset(), dedicatedServer ? "dedicated server" : "client", TerrainDiffusionConfig.buildVariant());
@@ -95,6 +96,59 @@ public final class ConfigService {
                     dedicatedServer ? "dedicated server" : "client", TerrainDiffusionConfig.buildVariant());
         } catch (Exception e) {
             LOG.warn("Could not apply the first-boot preset {}: {}", preset.id(), e.toString());
+        }
+    }
+
+    /** Config-file key recording which balance pass {@link #migrateBalance} has applied. */
+    static final String BALANCE_KEY = "config.balance";
+    static final int BALANCE_VERSION = 1;
+
+    /**
+     * 3.8.5 balance pass (Ryan's playtest): {key, old value, new value, preset}. A config file keeps
+     * every value it was written with, so without this an existing install would keep the old,
+     * much higher rates. A value is only changed when it still equals the old default (or the old
+     * Showcase value while Showcase is the active preset), so hand-picked values stay.
+     */
+    private static final String[][] BALANCE_1 = {
+            {"caves.entrances", "1.0", "0.1", null},
+            {"underlands.abyssal_vault_rate", "1.0", "0.07", null},
+            {"twinscroll.overboost.underlands_share", "0.25", "0.02", null},
+            {"caves.entrances", "1.6", "0.3", "showcase"},
+            {"underlands.abyssal_vault_rate", "1.5", "0.2", "showcase"},
+    };
+
+    /** Moves an existing config file to the current balance defaults once (see {@link #BALANCE_1}). */
+    static void migrateBalance() {
+        int done;
+        try {
+            String v = TerrainDiffusionConfig.savedValue(BALANCE_KEY);
+            done = v == null ? 0 : Integer.parseInt(v.trim());
+        } catch (NumberFormatException e) {
+            done = 0;
+        }
+        if (done >= BALANCE_VERSION) return;
+        Map<String, String> values = new LinkedHashMap<>();
+        if (!TerrainDiffusionConfig.createdThisBoot()) {
+            String active = activePreset();
+            for (String[] m : BALANCE_1) {
+                if (m[3] != null && !m[3].equalsIgnoreCase(active)) continue;
+                String saved = TerrainDiffusionConfig.savedValue(m[0]);
+                try {
+                    if (saved != null && Double.parseDouble(saved) == Double.parseDouble(m[1])) values.put(m[0], m[2]);
+                } catch (NumberFormatException ignored) {
+                    // a hand-written value that is not a number: leave it
+                }
+            }
+        }
+        values.put(BALANCE_KEY, Integer.toString(BALANCE_VERSION));
+        try {
+            TerrainDiffusionConfig.saveUserValues(values);
+            if (values.size() > 1) {
+                values.remove(BALANCE_KEY);
+                LOG.info("TTD settings: 3.8.5 balance update applied to your config: {}", values);
+            }
+        } catch (Exception e) {
+            LOG.warn("Could not apply the 3.8.5 balance update to the config: {}", e.toString());
         }
     }
 

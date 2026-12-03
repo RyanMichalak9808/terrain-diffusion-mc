@@ -40,6 +40,68 @@ public final class UnderlandsKernelCheck {
         }
     }
 
+    /**
+     * Ore motherlode estimate (no Minecraft needed): runs the lode rule over a 16x16-chunk area per
+     * scale with a flat lowland surface (mountain 0) and under a big range (mountain 1), and prints
+     * ore blocks per chunk and the most ore in any 3x3-chunk patch (one deposit's worth), for the
+     * pre-3.8.5 tuning and the current one. Columns are sampled every 2 blocks and scaled by 4.
+     */
+    static void ores() {
+        for (int scale : new int[]{2, 4, 6}) {
+            UnderlandsLayout layout = UnderlandsLayout.of(scale, UnderlandsLayout.minYForScale(scale));
+            UnderlandsSeed seed = new UnderlandsSeed(12345L, layout, true);
+            for (float mtn : new float[]{0f, 1f}) {
+                float surf = mtn == 0 ? layout.seaLevel() + 20 : layout.seaLevel() + 150f * scale;
+                int top = Math.min((int) surf - 8, layout.seaLevel() + 150 * scale);
+                int ny = top - layout.minY();
+                int chunks = 16, step = 2, per = 16 / step;
+                int cols = chunks * per;
+                // counts[tuning][kind][chunkX][chunkZ] (ore + raw*9 as ore-equivalent)
+                double[][][][] counts = new double[2][LodeRules.Kind.values().length][chunks][chunks];
+                LodeRules.Tuning[] tunings = {LodeRules.LEGACY, LodeRules.DEFAULT};
+                LodeRules.Kind[] k = new LodeRules.Kind[1];
+                int baseX = 40000 + scale * 9000, baseZ = 52000;
+                for (int cx = 0; cx < cols; cx++) {
+                    float[] x = new float[ny], y = new float[ny], z = new float[ny], s = new float[ny];
+                    for (int cz = 0; cz < cols; cz++) {
+                        int bx = baseX + cx * step, bz = baseZ + cz * step;
+                        for (int i = 0; i < ny; i++) { x[i] = bx; z[i] = bz; y[i] = layout.minY() + i; s[i] = surf; }
+                        float[][] out = new float[4][ny];
+                        Turbine.evaluateJava(seed, ny, x, y, z, s, out);
+                        for (int i = 0; i < ny; i++) {
+                            if (out[0][i] < 0) continue; // cave air
+                            int yy = layout.minY() + i;
+                            float depthFrac = (yy - (float) layout.minY()) / (layout.seaLevel() - layout.minY());
+                            float r = LodeRules.hash01(seed.seed ^ 0x10DEL, bx, yy, bz);
+                            for (int t = 0; t < 2; t++) {
+                                LodeRules.Part p = LodeRules.decide(tunings[t], seed.seed, bx, yy, bz, out[1][i], out[2][i], mtn, depthFrac, r, k);
+                                if (p == LodeRules.Part.ORE || p == LodeRules.Part.RAW) {
+                                    counts[t][k[0].ordinal()][cx / per][cz / per] += (p == LodeRules.Part.RAW && k[0].ordinal() >= 1 && k[0].ordinal() <= 3 ? 9 : 1) * step * step;
+                                }
+                            }
+                        }
+                    }
+                }
+                System.out.printf("scale %d, %s:%n", scale, mtn == 0 ? "lowland (mountain 0)" : "under a big range (mountain 1)");
+                for (LodeRules.Kind kind : LodeRules.Kind.values()) {
+                    StringBuilder sb = new StringBuilder(String.format("  %-9s", kind));
+                    for (int t = 0; t < 2; t++) {
+                        double[][] c = counts[t][kind.ordinal()];
+                        double total = 0, best = 0;
+                        for (int a = 0; a < chunks; a++) for (int b = 0; b < chunks; b++) total += c[a][b];
+                        for (int a = 0; a + 3 <= chunks; a++) for (int b = 0; b + 3 <= chunks; b++) {
+                            double w = 0;
+                            for (int da = 0; da < 3; da++) for (int db = 0; db < 3; db++) w += c[a + da][b + db];
+                            best = Math.max(best, w);
+                        }
+                        sb.append(String.format(" | %s %6.1f/chunk, best 3x3 %6.0f", t == 0 ? "old" : "new", total / (chunks * chunks), best));
+                    }
+                    System.out.println(sb);
+                }
+            }
+        }
+    }
+
     /** Synthetic surface: ocean, plains, hills and one tall mountain along X (no terrain model needed). */
     static float previewSurface(int x) {
         double s = 72 + 12 * Math.sin(x / 90.0) + 8 * Math.sin(x / 23.0);
@@ -286,6 +348,10 @@ public final class UnderlandsKernelCheck {
         }
         if (args.length > 2 && args[1].equals("preview")) {
             preview(Path.of(args[2]));
+            return;
+        }
+        if (args.length > 1 && args[1].equals("ores")) {
+            ores();
             return;
         }
         if (args.length > 1 && args[1].equals("stats")) {

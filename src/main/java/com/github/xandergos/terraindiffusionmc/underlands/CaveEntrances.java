@@ -174,7 +174,7 @@ public final class CaveEntrances {
 
     /**
      * @param field     the world's Turbine tables (seed and layout)
-     * @param frequency {@code caves.entrances}: 1 is the default, 0 is off, up to 2.5 (nearly every cell)
+     * @param frequency {@code caves.entrances}: 0.1 is the default (1 before 3.8.5), 0 is off, up to 2.5 (nearly every cell)
      * @param surface   surface Y of a block column (x, z), used to anchor each entrance's mouth
      */
     public CaveEntrances(UnderlandsSeed field, double frequency, IntBinaryOperator surface) {

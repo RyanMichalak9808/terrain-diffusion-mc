@@ -66,9 +66,10 @@ public final class ConfigPresets {
                     + "underlands in DH LODs, a wider Voxy radius. Heavier; new chunks only.",
             false, withBase(GAMEPLAY.values(), map(
                     "caves.noise_caves", "true",
-                    "caves.entrances", "1.6",
+                    "caves.entrances", "0.3",
                     "underlands.abyssal_vaults", "true",
-                    "underlands.abyssal_vault_rate", "1.5",
+                    "underlands.abyssal_vault_rate", "0.2",
+                    "twinscroll.overboost.underlands_share", "0.06",
                     "ores.motherlodes", "true",
                     "twinscroll.overboost.enabled", "true",
                     "twinscroll.overboost.trails", "true",

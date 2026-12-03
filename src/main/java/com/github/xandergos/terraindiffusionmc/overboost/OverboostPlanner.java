@@ -94,8 +94,22 @@ public final class OverboostPlanner {
         return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
     }
 
-    /** Whether the seed hash sends this site underground. Cheap; the trail stamper uses it to skip sites. */
+    /**
+     * Share of sites kept for the underlands whatever {@code twinscroll.overboost.underlands_share}
+     * says, so lowering that setting thins the ruins without putting more buildings on the surface.
+     */
+    static final double UNDERGROUND_BAND = 0.25;
+
+    /**
+     * Whether the seed hash sends this site underground (whether or not a ruin is then built there).
+     * Cheap; the trail stamper uses it to skip sites.
+     */
     public static boolean underlandsSite(long seed, int cx, int cz) {
+        return hash01(seed, cx, cz, 0x5EEDL) < Math.max(UNDERGROUND_BAND, TerrainDiffusionConfig.overboostUnderlandsShare());
+    }
+
+    /** Whether an underground site actually gets a ruin: {@code underlands_share} of all sites do. */
+    static boolean underlandsRuinRolled(long seed, int cx, int cz) {
         return hash01(seed, cx, cz, 0x5EEDL) < TerrainDiffusionConfig.overboostUnderlandsShare();
     }
 
@@ -129,6 +143,7 @@ public final class OverboostPlanner {
             return classifyOnly(seed, cx, cz, probe);
         }
         boolean under = underlandsSite(seed, cx, cz);
+        if (under && !underlandsRuinRolled(seed, cx, cz)) return none(cx, cz, "underground site without a ruin (underlands_share)");
         if (under && probe == null) return none(cx, cz, "underground site (needs a cavern probe)");
         long k = key(cx, cz);
         CompletableFuture<Plan> mine = new CompletableFuture<>();
@@ -269,6 +284,7 @@ public final class OverboostPlanner {
         int x = cx * 16 + 8, z = cz * 16 + 8, y = 64;
         String reason;
         if (underlandsSite(seed, cx, cz)) {
+            if (!underlandsRuinRolled(seed, cx, cz)) return none(cx, cz, "underground site without a ruin (underlands_share)");
             if (probe == null) return none(cx, cz, "underground site");
             UnderlandsLayout layout = UnderlandsLayout.current();
             y = probe.tallestFloor(x, z, layout.floorY() + 2, layout.topY());

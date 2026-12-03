@@ -73,42 +73,12 @@ public record UnderlandsMaterialRule(DensityFunction lode, DensityFunction kind,
         }
     }
 
-    /** Lode threshold before the mountain bonus; ~2-3% of the deep rock lies in a lode core. */
-    static final float LODE_THRESHOLD = 0.48f;
-    static final float RIM_WIDTH = 0.045f;
     static final float RIVER_WIDTH = 0.05f;
-
-    /**
-     * Picks the ore of a lode from depth and terrain: {@code depthFrac} is 0 at the world floor and 1
-     * at sea level (above 1 = inside a mountain), {@code mountain} is 0..1 for how mountainous the
-     * region above is, {@code kind} the lode-kind noise.
-     */
-    static Lode pickLode(float depthFrac, float mountain, float kind) {
-        if (depthFrac > 1f) {
-            if (kind < -0.15f) return Lode.COAL;
-            if (kind < 0.2f) return Lode.IRON;
-            return mountain > 0.3f ? Lode.EMERALD : Lode.COPPER;
-        }
-        if (depthFrac > 0.6f) {
-            if (kind < -0.15f) return Lode.COPPER;
-            if (kind < 0.2f) return Lode.IRON;
-            return Lode.COAL;
-        }
-        if (depthFrac > 0.3f) {
-            if (kind < -0.25f) return Lode.IRON;
-            if (kind < 0.05f) return Lode.GOLD;
-            if (kind < 0.3f) return Lode.LAPIS;
-            return Lode.REDSTONE;
-        }
-        if (kind + mountain * 0.6f > 0.1f) return Lode.DIAMOND;
-        return kind < -0.25f ? Lode.GOLD : Lode.REDSTONE;
-    }
+    private static final Lode[] LODES = Lode.values();
 
     /** Deterministic per-block random in [0, 1). */
     static float hash01(long seed, int x, int y, int z) {
-        long h = seed ^ (x * 0x9E3779B97F4A7C15L) ^ (y * 0xC2B2AE3D27D4EB4FL) ^ (z * 0x165667B19E3779F9L);
-        h = UnderlandsSeed.mix(h);
-        return (h >>> 40) / (float) (1L << 24);
+        return LodeRules.hash01(seed, x, y, z);
     }
 
     private static final BlockState LAVA = Blocks.LAVA.defaultBlockState();
@@ -133,6 +103,7 @@ public record UnderlandsMaterialRule(DensityFunction lode, DensityFunction kind,
         private MaterialRules.DensityGetter lode, kind, river;
         private int lastX = Integer.MIN_VALUE, lastZ = Integer.MIN_VALUE, surface;
         private float mountain = Float.NaN;
+        private final LodeRules.Kind[] kindOut = new LodeRules.Kind[1];
 
         Evaluator(UnderlandsMaterialRule rule, MaterialRuleContext ctx, UnderlandsSeed seed) {
             this.rule = rule;
@@ -189,22 +160,20 @@ public record UnderlandsMaterialRule(DensityFunction lode, DensityFunction kind,
             }
             if (!lodes || depth < 8) return null;
             float l = lode();
-            float mtn = l > LODE_THRESHOLD - 0.12f - RIM_WIDTH ? mountain(x, z) : 0f;
+            LodeRules.Tuning t = LodeRules.DEFAULT;
+            float mtn = l > LodeRules.earliest(t) ? mountain(x, z) : 0f;
             float depthFrac = (y - (float) layout.minY()) / (layout.seaLevel() - layout.minY());
-            // Deposits under high ground are bigger and richer, most of all in the deep rock.
-            float threshold = LODE_THRESHOLD - mtn * (depthFrac < 0.3f ? 0.12f : 0.05f);
-            if (l <= threshold - RIM_WIDTH) return null;
-            Lode type = pickLode(depthFrac, mtn, kind());
+            if (l <= LodeRules.threshold(t, depthFrac, mtn) - t.rimWidth()) return null;
             float r = hash01(seed ^ 0x10DEL, x, y, z);
-            if (l <= threshold) {
-                return r < 0.85f ? type.rim : null;
-            }
-            float richness = 0.22f + 0.25f * Math.min(1f, (l - threshold) / 0.15f);
-            if (r < richness) {
-                if (type.raw != null && r < 0.012f) return type.raw;
-                return deep ? type.deepOre : type.ore;
-            }
-            return r < richness + 0.08f ? type.rim : type.filler;
+            LodeRules.Part part = LodeRules.decide(t, seed, x, y, z, l, kind(), mtn, depthFrac, r, kindOut);
+            if (part == LodeRules.Part.NONE) return null;
+            Lode type = LODES[kindOut[0].ordinal()];
+            return switch (part) {
+                case RIM -> type.rim;
+                case FILLER -> type.filler;
+                case RAW -> type.raw != null ? type.raw : (deep ? type.deepOre : type.ore);
+                default -> deep ? type.deepOre : type.ore;
+            };
         }
 
         private @Nullable BlockState face(int x, int y, int z, boolean ceiling, boolean floor) {

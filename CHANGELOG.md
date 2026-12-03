@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.8.4 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.8.5 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -8,12 +8,22 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 - Minecraft **26.3**, Fabric Loader **0.20.1+**, Fabric API, **Java 25**
 - CUDA build: CUDA 12.x + **cuDNN 8.9.7**, the same as before (GTX 10-series works)
 - Server-side: players with an unmodded (vanilla) client can join. The optional client side adds the in-game settings screen
-- Optional: Distant Horizons 3.3+; Voxy 0.2.20+ (single player / LAN host); td-vanilla-structures (Vast Structures 1.0.5) for extra structures
+- Optional: Distant Horizons 3.3+; Voxy 0.2.20+ (single player / LAN host); td-vanilla-structures (Vast Structures 1.0.6) for extra structures
 
 ## Downloads
-In `releases/3.8.4/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
-- Windows: run `get-3.8.4-cuda-jar.bat` (NVIDIA) or `get-3.8.4-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
-- Linux/macOS: `join-3.8.4-jars.sh`, then check the jar against `SHA256SUMS-3.8.4.txt`.
+In `releases/3.8.5/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
+- Windows: run `get-3.8.5-cuda-jar.bat` (NVIDIA) or `get-3.8.5-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
+- Linux/macOS: `join-3.8.5-jars.sh`, then check the jar against `SHA256SUMS-3.8.5.txt`.
+
+## 3.8.5: Fewer diamonds, entrances and underground structures
+From Ryan's playtest. Only chunks generated after the update change.
+- **Ore motherlodes nerfed, diamonds most of all.** A deep motherlode under a big mountain used to be about a third diamond ore, so one deposit could hold tens of thousands of diamonds. Deposits keep their size and their calcite/tuff/basalt look, but diamonds and emeralds now come only as small clusters of about 3-8 ores scattered through the deposit, and fewer deep lodes are diamond (the mountain bonus is smaller). Measured offline over a 16x16-chunk area per scale (`gradlew underlandsKernelCheck -PuseCpu=true -PkernelMode=ores`): under a big range at scale 4, diamonds went from about 740 per chunk (44,000 in the richest 3x3 chunks) to about 1 per chunk (about 140 in the richest 3x3 chunks). Gold, lapis and redstone are about a third as dense, coal, iron and copper about half, emeralds like diamonds. Raw ore blocks are rarer.
+- **Vanilla diamond blobs halved.** With `ores.vanilla_blobs=reduced` (the default) vanilla's small ore blobs keep one in four as before, but diamond blobs now keep one in eight. Terrain Diffusion's deeper worlds fit vanilla's whole diamond height range, so one in four still gave about twice vanilla's diamonds; one in eight is about vanilla's rate (~4 per chunk).
+- **In-game check** (CPU test server, scale 3, seed 12345, the 7x7 chunks under the tallest peak within 12,000 blocks of spawn, counted with `/td-scan`): diamonds 1,832 before, 185 now, all of them from vanilla blobs (no motherlode diamonds in that patch). Emeralds 28,179 before, 205 now. Coal, iron, copper, gold and lapis there are almost all vanilla blobs and barely changed.
+- **Surface cave entrances: default 0.1** (was 1), so about one per 700 x 700 blocks instead of one every couple of hundred blocks.
+- **Underlands structures about 12-14 times rarer.** `underlands.abyssal_vault_rate` default 0.07 (was 1). Overboost's Underlands Ruins: `twinscroll.overboost.underlands_share` default 0.02 (was 0.25). A quarter of Overboost sites stay reserved for the underlands either way, so fewer ruins does not mean more surface buildings.
+- **Existing configs are updated once**: a value still at the old default (entrances 1.0, vault rate 1.0, ruin share 0.25, or Showcase's 1.6 and 1.5 while Showcase is active) is moved to the new one, and the log says what changed. Values you set yourself are kept. The config file records this as `config.balance=1`.
+- Showcase preset: entrances 0.3, vault rate 0.2, ruin share 0.06. The settings menu shows the new defaults.
 
 ## 3.8.4: Terrain models no longer sit on the heap
 - **About 1.1 GB less Java heap for the whole session.** Each terrain model (coarse, base, decoder) kept its full file in a byte array on the heap after loading, in every mode, so GPU sessions could be rebuilt from it when `inference.offload_models=true`. With `offload_models=false` (every preset since 3.7.0) and on CPU those bytes were never used again. Now only the file's location is kept, and an offloaded model is reloaded straight from the optimized model file on disk (the same file, so the same model). Measured on the test server after 256 chunks: live byte arrays went from **1,195 MB to 54 MB**. Tiles still build normally with offloading on (44 tile builds, each reloading models from disk).

@@ -287,10 +287,10 @@ public final class TerrainDiffusionConfig {
 
     /**
      * How often surface cave entrances (sloped tunnels, sinkholes, ravine mouths) cut down into the
-     * first cave tier. 1 is the default, 0 turns them off, 2.5 is the most.
+     * first cave tier. 0.1 is the default (3.8.5; 1 before), 0 turns them off, 2.5 is the most.
      */
     public static double caveEntrances() {
-        return Math.max(0, Math.min(2.5, readDouble("caves.entrances", 1.0)));
+        return Math.max(0, Math.min(2.5, readDouble("caves.entrances", 0.1)));
     }
 
     /**
@@ -521,7 +521,7 @@ public final class TerrainDiffusionConfig {
 
     /** Share of Overboost sites (0..1) that look for an underlands cavern instead of the surface. */
     public static double overboostUnderlandsShare() {
-        return clampDouble(readDouble("twinscroll.overboost.underlands_share", 0.25), 0.0, 1.0);
+        return clampDouble(readDouble("twinscroll.overboost.underlands_share", 0.02), 0.0, 1.0);
     }
 
     /** Blueprints with fewer modules than this (after repair) are not built. */
@@ -584,7 +584,7 @@ public final class TerrainDiffusionConfig {
 
     /**
      * What happens to vanilla's small ore blobs in Terrain Diffusion worlds: {@code keep},
-     * {@code reduced} (one in four kept) or {@code off}.
+     * {@code reduced} (one in four kept, diamonds one in eight) or {@code off}.
      */
     public static String vanillaOreBlobs() {
         return readString("ores.vanilla_blobs", "reduced");
@@ -636,11 +636,11 @@ public final class TerrainDiffusionConfig {
 
     /**
      * How often chunks over an underlands floor try for an Abyssal Vault, as a multiplier of the
-     * base chance (1 in 56 chunks). 0 = none, 0.5 = half as many, 3 = three times as many. Each try
+     * base chance (1 in 56 chunks). Default 0.07 (3.8.5; 1 before). 0 = none. Each try
      * still needs a flat, open cavern floor, so the real count depends on the caves. Clamped 0 to 20.
      */
     public static double abyssalVaultRate() {
-        return clampDouble(readDouble("underlands.abyssal_vault_rate", 1.0), 0.0, 20.0);
+        return clampDouble(readDouble("underlands.abyssal_vault_rate", 0.07), 0.0, 20.0);
     }
 
     /**
