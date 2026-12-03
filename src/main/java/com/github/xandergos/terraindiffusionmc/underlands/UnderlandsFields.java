@@ -49,7 +49,7 @@ public final class UnderlandsFields {
     /**
      * The per-thread cached values of one channel over {@code volume} (computing them if needed),
      * indexed by {@link DensityVolume#indexUnchecked}. Shared and overwritten by the next call on this
-     * thread: read it right away. Null before a world is loaded. Used by Turbine v2, which asks for the
+     * thread: read it right away. Null before a world is loaded. Used by Turbine v3, which asks for the
      * same cell grid vanilla's interpolation would, so the material pass later hits the same cache.
      */
     public static float[] cachedChannel(int channel, DensityVolume volume) {

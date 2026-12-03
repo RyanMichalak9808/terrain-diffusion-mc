@@ -31,20 +31,24 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Turbine v2: replaces vanilla's per-block noise fill for Terrain Diffusion chunks.
+ * Turbine v3: replaces vanilla's per-block noise fill and block-by-block material pass for Terrain
+ * Diffusion chunks. (3.6.0 shipped the fill as "Turbine v2" and 3.8.0 added the material pass as a
+ * separate v3 option; since 3.8.3 they are one engine.)
  *
  * <p>Profiling 3.5.4 showed the caves themselves (Turbine v1, cell corners only) are about 2% of
  * chunk CPU time; the expensive part is vanilla's {@code doFill}, which runs the generic density
  * machinery and the aquifer for every block of a 2,000+ block tall column and writes stone one
- * {@code setBlockState} at a time. Turbine v2 keeps v1's cave field (same corners, same GPU batch,
+ * {@code setBlockState} at a time. Turbine v3 keeps v1's cave field (same corners, same GPU batch,
  * same surface entrances) and does the rest itself:</p>
  * <ol>
- *   <li>the per-block step ({@link TurbineV2Graph} on the GPU, or its exact Java twin
- *   {@link TurbineV2Kernel}) only up to the highest surface or sea level in the chunk, emitting
+ *   <li>the per-block step ({@link TurbineV3Graph} on the GPU, or its exact Java twin
+ *   {@link TurbineV3Kernel}) only up to the highest surface or sea level in the chunk, emitting
  *   uint8 block ids, per-section uniform ids and counts, and the two worldgen heightmaps;</li>
  *   <li>{@link ChunkColumnWriter} writes sections directly: uniform sections become single-value
  *   palettes in O(1), mixed ones are packed straight into palette storage, sky sections are never
- *   touched.</li>
+ *   touched;</li>
+ *   <li>{@link TurbineV3Materials} then runs the material pass (bedrock, ores, deepslate, surface
+ *   blocks) on the same block array on this thread and packs each changed section once.</li>
  * </ol>
  * <p>Water: open water above the terrain surface and below sea level; caves are dry (oceans keep a
  * solid roof over the underlands) (vanilla's aquifer lakes are not reproduced, which is most of the saving). Chunks with
@@ -52,7 +56,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * the vanilla fill, so they still sit correctly. Set {@code twinscroll.turbine.version=1} for the
  * vanilla fill everywhere.</p>
  */
-public final class TurbineV2 {
+public final class TurbineV3 {
     private static final Logger LOG = LoggerFactory.getLogger("TTD-Turbine");
 
     private static volatile boolean enabled;
@@ -66,11 +70,11 @@ public final class TurbineV2 {
     private static final AtomicLong sectionsMixed = new AtomicLong();
     private static final AtomicLong sectionsSkipped = new AtomicLong();
 
-    private static final ThreadLocal<TurbineV2Kernel.Column> COLUMN = ThreadLocal.withInitial(TurbineV2Kernel.Column::new);
+    private static final ThreadLocal<TurbineV3Kernel.Column> COLUMN = ThreadLocal.withInitial(TurbineV3Kernel.Column::new);
     private static final ThreadLocal<float[]> CORNERS = ThreadLocal.withInitial(() -> new float[0]);
     private static final ThreadLocal<int[]> SURFACE = ThreadLocal.withInitial(() -> new int[256]);
 
-    private TurbineV2() {
+    private TurbineV3() {
     }
 
     public static boolean enabled() {
@@ -81,7 +85,7 @@ public final class TurbineV2 {
         return status;
     }
 
-    /** Counters for the worldgen summary: v2 chunks, vanilla fallbacks, GPU chunks, uniform/mixed/skipped sections. */
+    /** Counters for the worldgen summary: v3 chunks, vanilla fallbacks, GPU chunks, uniform/mixed/skipped sections. */
     public static long[] counters() {
         return new long[]{chunks.get(), vanillaFallbacks.get(), gpuChunks.get(), sectionsUniform.get(), sectionsMixed.get(), sectionsSkipped.get()};
     }
@@ -98,26 +102,26 @@ public final class TurbineV2 {
         enabled = TerrainDiffusionConfig.turbineVersion() >= 2;
         if (!enabled) {
             status = "off (twinscroll.turbine.version=1, vanilla noise fill)";
-            LOG.info("Turbine v2: off, chunks use vanilla's noise fill");
+            LOG.info("Turbine v3: off, chunks use vanilla's noise fill");
             return;
         }
-        String mode = TerrainDiffusionConfig.turbineV2Kernel();
+        String mode = TerrainDiffusionConfig.turbineV3Kernel();
         boolean cpuOnly = "cpu".equals(TerrainDiffusionConfig.inferenceDevice());
         if ("java".equals(mode) || (cpuOnly && !"onnx-cpu".equals(mode))) {
             status = "java";
-            LOG.info("Turbine v2 ({}): direct chunk writer with the Java kernel", TurbineV2Graph.MODEL_FILE);
+            LOG.info("Turbine v3 ({}): direct chunk writer with the Java kernel", TurbineV3Graph.MODEL_FILE);
             return;
         }
         boolean wantGpu = !"onnx-cpu".equals(mode);
         try {
-            int batch = TerrainDiffusionConfig.turbineV2Batch();
-            int window = TerrainDiffusionConfig.turbineV2WindowMicros();
+            int batch = TerrainDiffusionConfig.turbineV3Batch();
+            int window = TerrainDiffusionConfig.turbineV3WindowMicros();
             boolean graph = wantGpu && TerrainDiffusionConfig.cudaGraphs();
             Runner r = new Runner(batch, window, wantGpu, graph, layout);
             if (wantGpu && !r.onGpu) {
                 r.close();
                 status = "java (no GPU provider)";
-                LOG.info("Turbine v2: no CUDA/DirectML provider, direct chunk writer with the Java kernel");
+                LOG.info("Turbine v3: no CUDA/DirectML provider, direct chunk writer with the Java kernel");
                 return;
             }
             String check;
@@ -127,7 +131,7 @@ public final class TurbineV2 {
                 if (!r.cudaGraph) throw e;
                 // ONNX Runtime refuses CUDA graph capture when inputs live in CPU memory (the Java API
                 // cannot bind GPU buffers), so fall back to normal kernel launches.
-                LOG.info("Turbine v2: CUDA graph capture not possible here ({}), using normal kernel launches", e.getMessage());
+                LOG.info("Turbine v3: CUDA graph capture not possible here ({}), using normal kernel launches", e.getMessage());
                 r.close();
                 r = new Runner(batch, window, wantGpu, false, layout);
                 check = r.selfTest();
@@ -135,16 +139,16 @@ public final class TurbineV2 {
             if (check != null) {
                 r.close();
                 status = "java (" + r.provider + " self-test failed: " + check + ")";
-                LOG.warn("Turbine v2: the {} graph did not match the Java kernel ({}); using Java so every chunk is identical", r.provider, check);
+                LOG.warn("Turbine v3: the {} graph did not match the Java kernel ({}); using Java so every chunk is identical", r.provider, check);
                 return;
             }
             r.start();
             runner = r;
             status = r.provider + " (batch " + r.batch + (r.cudaGraph ? ", CUDA graph" : "") + ", self-test exact)";
-            LOG.info("Turbine v2 ({}): per-block graph on {} with batch {}, self-test matched the Java kernel exactly", TurbineV2Graph.MODEL_FILE, r.provider, r.batch);
+            LOG.info("Turbine v3 ({}): per-block graph on {} with batch {}, self-test matched the Java kernel exactly", TurbineV3Graph.MODEL_FILE, r.provider, r.batch);
         } catch (Throwable t) {
             status = "java (ONNX unavailable: " + t.getClass().getSimpleName() + ")";
-            LOG.warn("Turbine v2: ONNX session failed ({}), using the Java kernel", t.toString());
+            LOG.warn("Turbine v3: ONNX session failed ({}), using the Java kernel", t.toString());
         }
     }
 
@@ -194,7 +198,7 @@ public final class TurbineV2 {
             java.util.Arrays.fill(corners, 0, cornerRows * 25, 2f);
         }
 
-        TurbineV2Kernel.Column column = COLUMN.get();
+        TurbineV3Kernel.Column column = COLUMN.get();
         Runner r = runner;
         boolean done = false;
         if (r != null) {
@@ -207,7 +211,7 @@ public final class TurbineV2 {
                 r.close();
             }
         }
-        if (!done) TurbineV2Kernel.run(corners, surface, minY, sections, sea, lavaLevel, column);
+        if (!done) TurbineV3Kernel.run(corners, surface, minY, sections, sea, lavaLevel, column);
         ChunkColumnWriter.Stats st = ChunkColumnWriter.write(chunk, column, minY);
         TurbineV3Materials.offer(chunk, column, minY);
         sectionsUniform.addAndGet(st.uniform());
@@ -215,7 +219,7 @@ public final class TurbineV2 {
         sectionsSkipped.addAndGet(st.skipped() + (maxSections - sections));
         chunks.incrementAndGet();
         long c1 = c0 < 0 ? -1 : WorldgenTelemetry.cpuNow();
-        WorldgenTelemetry.record(WorldgenTelemetry.Stage.TURBINE_V2, System.nanoTime() - t0, c0 < 0 || c1 < 0 ? -1 : c1 - c0, chunk.getPos());
+        WorldgenTelemetry.record(WorldgenTelemetry.Stage.TURBINE_V3, System.nanoTime() - t0, c0 < 0 || c1 < 0 ? -1 : c1 - c0, chunk.getPos());
     }
 
     /** The cell-corner volume vanilla's {@code minecraft:interpolated} (4x8x4) samples for this chunk. */
@@ -232,7 +236,7 @@ public final class TurbineV2 {
 
     // ------------------------------------------------------------------------------------------
 
-    /** ONNX session over the v2 graph, fed by a batching dispatcher, with pinned output buffers per height bucket. */
+    /** ONNX session over the v3 graph, fed by a batching dispatcher, with pinned output buffers per height bucket. */
     static final class Runner implements AutoCloseable {
         final int batch, windowMicros;
         final OrtEnvironment env = OrtEnvironment.getEnvironment();
@@ -251,7 +255,7 @@ public final class TurbineV2 {
             this.batch = batch;
             this.windowMicros = windowMicros;
             this.layout = layout;
-            byte[] model = TurbineV2Graph.build(batch);
+            byte[] model = TurbineV3Graph.build(batch);
             String prov = "CPU (ONNX)";
             boolean gpu = false;
             OrtSession.SessionOptions opts = new OrtSession.SessionOptions();
@@ -302,15 +306,15 @@ public final class TurbineV2 {
                 tUniform = OnnxTensor.createTensor(env, uniform, new long[]{batch, sections});
                 tNonEmpty = OnnxTensor.createTensor(env, nonEmpty, new long[]{batch, sections});
                 tHeightmaps = OnnxTensor.createTensor(env, heightmaps, new long[]{batch, 2, 256});
-                inputs.put(TurbineV2Graph.IN_CORNERS, tCorners);
-                inputs.put(TurbineV2Graph.IN_SURFACE, surfaceTensor);
-                inputs.put(TurbineV2Graph.IN_BLOCK_Y, tBlockY);
-                inputs.put(TurbineV2Graph.IN_SEA, seaTensor);
-                inputs.put(TurbineV2Graph.IN_LAVA, lavaTensor);
-                outputs.put(TurbineV2Graph.OUT_IDS, tIds);
-                outputs.put(TurbineV2Graph.OUT_UNIFORM, tUniform);
-                outputs.put(TurbineV2Graph.OUT_NON_EMPTY, tNonEmpty);
-                outputs.put(TurbineV2Graph.OUT_HEIGHTMAPS, tHeightmaps);
+                inputs.put(TurbineV3Graph.IN_CORNERS, tCorners);
+                inputs.put(TurbineV3Graph.IN_SURFACE, surfaceTensor);
+                inputs.put(TurbineV3Graph.IN_BLOCK_Y, tBlockY);
+                inputs.put(TurbineV3Graph.IN_SEA, seaTensor);
+                inputs.put(TurbineV3Graph.IN_LAVA, lavaTensor);
+                outputs.put(TurbineV3Graph.OUT_IDS, tIds);
+                outputs.put(TurbineV3Graph.OUT_UNIFORM, tUniform);
+                outputs.put(TurbineV3Graph.OUT_NON_EMPTY, tNonEmpty);
+                outputs.put(TurbineV3Graph.OUT_HEIGHTMAPS, tHeightmaps);
             }
 
             @Override
@@ -356,7 +360,7 @@ public final class TurbineV2 {
             }
             for (int i = 0; i < reqs.size(); i++) {
                 Request q = reqs.get(i);
-                TurbineV2Kernel.Column out = q.out;
+                TurbineV3Kernel.Column out = q.out;
                 out.ensure(q.sections);
                 int n = q.sections * 4096;
                 b.ids.get(i * sections * 4096, out.ids, 0, n);
@@ -384,13 +388,13 @@ public final class TurbineV2 {
                 int[] s = new int[256];
                 int top = minY + sections * 16 - 1;
                 for (int k = 0; k < 256; k++) s[k] = rnd.nextInt(minY + 2, Math.max(minY + 3, top));
-                reqs.add(new Request(c, s, minY, sections, new TurbineV2Kernel.Column(), null));
+                reqs.add(new Request(c, s, minY, sections, new TurbineV3Kernel.Column(), null));
             }
             runBatch(reqs);
             int bad = 0;
             for (Request q : reqs) {
-                TurbineV2Kernel.Column cpu = new TurbineV2Kernel.Column();
-                TurbineV2Kernel.run(q.corners, q.surface, minY, q.sections, UnderlandsLayout.SEA_LEVEL, layout.minY() + 10, cpu);
+                TurbineV3Kernel.Column cpu = new TurbineV3Kernel.Column();
+                TurbineV3Kernel.run(q.corners, q.surface, minY, q.sections, UnderlandsLayout.SEA_LEVEL, layout.minY() + 10, cpu);
                 for (int k = 0; k < q.sections * 4096; k++) if (cpu.ids[k] != q.out.ids[k]) bad++;
                 for (int s = 0; s < q.sections; s++) {
                     if (cpu.uniform[s] != q.out.uniform[s] || cpu.nonEmpty[s] != q.out.nonEmpty[s]) bad++;
@@ -401,12 +405,12 @@ public final class TurbineV2 {
         }
 
         void start() {
-            thread = new Thread(this::loop, "TTD-TwinScroll-TurbineV2");
+            thread = new Thread(this::loop, "TTD-TwinScroll-TurbineV3");
             thread.setDaemon(true);
             thread.start();
         }
 
-        boolean submit(float[] corners, int[] surface, int minY, int sections, TurbineV2Kernel.Column out) {
+        boolean submit(float[] corners, int[] surface, int minY, int sections, TurbineV3Kernel.Column out) {
             if (failed || closed) return false;
             Request q = new Request(corners, surface, minY, sections, out, new CountDownLatch(1));
             queue.add(q);
@@ -443,7 +447,7 @@ public final class TurbineV2 {
                 } catch (InterruptedException e) {
                     break;
                 } catch (Throwable t) {
-                    LOG.error("Turbine v2 GPU batch failed, switching to the Java kernel", t);
+                    LOG.error("Turbine v3 GPU batch failed, switching to the Java kernel", t);
                     failed = true;
                     for (Request q : taken) q.done.countDown();
                     Request q;
@@ -482,11 +486,11 @@ public final class TurbineV2 {
         final float[] corners;
         final int[] surface;
         final int minY, sections;
-        final TurbineV2Kernel.Column out;
+        final TurbineV3Kernel.Column out;
         final CountDownLatch done;
         volatile boolean ok;
 
-        Request(float[] corners, int[] surface, int minY, int sections, TurbineV2Kernel.Column out, CountDownLatch done) {
+        Request(float[] corners, int[] surface, int minY, int sections, TurbineV3Kernel.Column out, CountDownLatch done) {
             this.corners = corners;
             this.surface = surface;
             this.minY = minY;

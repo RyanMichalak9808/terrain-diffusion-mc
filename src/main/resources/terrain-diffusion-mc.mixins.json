@@ -18,7 +18,7 @@
     "NoiseBasedChunkGeneratorMixin",
     "NoiseStageTimingMixin",
     "OverboostTrailMixin",
-    "TurbineV2FillMixin",
+    "TurbineV3FillMixin",
     "UnderlandsDecorationMixin",
     "UnderlandsFluidMixin",
     "VanillaOreBlobMixin",

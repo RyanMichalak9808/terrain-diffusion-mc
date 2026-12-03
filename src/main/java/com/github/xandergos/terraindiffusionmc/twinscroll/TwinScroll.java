@@ -81,7 +81,7 @@ public final class TwinScroll {
 
     /** One line for {@code /td-status}. */
     public static String status() {
-        return "twinscroll[turbine=" + Turbine.status() + " {" + Turbine.stats() + "}, turbine_v2="
-                + com.github.xandergos.terraindiffusionmc.underlands.TurbineV2.status() + ", overboost=" + Overboost.status() + " {" + Overboost.stats() + "}]";
+        return "twinscroll[turbine=" + Turbine.status() + " {" + Turbine.stats() + "}, turbine_v3="
+                + com.github.xandergos.terraindiffusionmc.underlands.TurbineV3.status() + ", overboost=" + Overboost.status() + " {" + Overboost.stats() + "}]";
     }
 }

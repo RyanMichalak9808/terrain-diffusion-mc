@@ -1,19 +1,19 @@
 package com.github.xandergos.terraindiffusionmc.underlands;
 
 /**
- * Java twin of {@link TurbineV2Graph}: the per-block terrain substance of one chunk column, with
+ * Java twin of {@link TurbineV3Graph}: the per-block terrain substance of one chunk column, with
  * the same FP32 operations in the same order, so the GPU and CPU paths give identical blocks.
  *
  * <p>Inputs are the cave channel at the cell corners ({@code [cy][z][x]}, 5x5 per corner row), the
  * surface per column ({@code [z][x]}), the bottom block Y and the section count. Outputs go to a
  * reusable {@link Column}.</p>
  */
-public final class TurbineV2Kernel {
+public final class TurbineV3Kernel {
     public static final int AIR = 0, STONE = 1, WATER = 2, LAVA = 3;
     /** Heightmap value of a column with no matching block. */
     public static final float NO_HEIGHT = -30000f;
 
-    private TurbineV2Kernel() {
+    private TurbineV3Kernel() {
     }
 
     /** Output of one chunk column, reused per thread. */

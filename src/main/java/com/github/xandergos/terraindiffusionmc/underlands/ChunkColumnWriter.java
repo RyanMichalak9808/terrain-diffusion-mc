@@ -22,7 +22,7 @@ import java.util.Optional;
 import java.util.stream.LongStream;
 
 /**
- * Writes a {@link TurbineV2Kernel.Column} into a proto chunk without {@code setBlockState}:
+ * Writes a {@link TurbineV3Kernel.Column} into a proto chunk without {@code setBlockState}:
  * <ul>
  *   <li>all-air sections are left alone (new sections are already air);</li>
  *   <li>uniform sections get a single-value palette container (no per-block work);</li>
@@ -45,13 +45,13 @@ public final class ChunkColumnWriter {
     public record Stats(int uniform, int mixed, int skipped) {
     }
 
-    public static Stats write(ChunkAccess chunk, TurbineV2Kernel.Column col, int minY) {
+    public static Stats write(ChunkAccess chunk, TurbineV3Kernel.Column col, int minY) {
         int uniform = 0, mixed = 0, skipped = 0;
         byte[] ids = col.ids;
         for (int s = 0; s < col.sections; s++) {
             int u = col.uniform[s];
             LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(minY + s * 16));
-            if (u == TurbineV2Kernel.AIR) {
+            if (u == TurbineV3Kernel.AIR) {
                 skipped++;
                 continue;
             }
@@ -87,8 +87,8 @@ public final class ChunkColumnWriter {
         for (int z = 0; z < 16; z++) {
             for (int x = 0; x < 16; x++) {
                 int ws = hm[z * 16 + x], of = hm[256 + z * 16 + x];
-                if (ws > TurbineV2Kernel.NO_HEIGHT) worldSurface.update(x, ws - 1, z, STATES[idAt(ids, ws - 1 - minY, x, z)]);
-                if (of > TurbineV2Kernel.NO_HEIGHT) oceanFloor.update(x, of - 1, z, STATES[TurbineV2Kernel.STONE]);
+                if (ws > TurbineV3Kernel.NO_HEIGHT) worldSurface.update(x, ws - 1, z, STATES[idAt(ids, ws - 1 - minY, x, z)]);
+                if (of > TurbineV3Kernel.NO_HEIGHT) oceanFloor.update(x, of - 1, z, STATES[TurbineV3Kernel.STONE]);
             }
         }
         return new Stats(uniform, mixed, skipped);

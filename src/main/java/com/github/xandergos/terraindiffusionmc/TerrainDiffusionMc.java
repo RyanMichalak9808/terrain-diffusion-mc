@@ -117,7 +117,7 @@ public class TerrainDiffusionMc implements ModInitializer {
                         com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.turbineBatchWindowMicros(),
                         com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.turbineGpuMinPoints()));
         com.github.xandergos.terraindiffusionmc.twinscroll.VramBudgetManager.logBudget();
-        com.github.xandergos.terraindiffusionmc.underlands.TurbineV2.configure(layout);
+        com.github.xandergos.terraindiffusionmc.underlands.TurbineV3.configure(layout);
         double entrances = com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.caveEntrances();
         CaveEntrances.configure(entrances > 0 && com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.noiseCavesEnabled()
                 ? new CaveEntrances(Turbine.seed(), entrances,
@@ -128,7 +128,7 @@ public class TerrainDiffusionMc implements ModInitializer {
 
     /**
      * Re-applies settings after the config was re-read (by /td-reload, /td-config or the settings
-     * screen): rebuilds the Turbine v1 and v2 sessions and cave entrances for the loaded world.
+     * screen): rebuilds the Turbine v1 and v3 sessions and cave entrances for the loaded world.
      */
     public static void applyReloadedConfig(net.minecraft.server.MinecraftServer server) {
         if (Turbine.seed() != null && server != null && server.overworld() != null) {
@@ -137,7 +137,7 @@ public class TerrainDiffusionMc implements ModInitializer {
     }
 
     /**
-     * {@code /td-reload}: re-reads terrain-diffusion-mc.properties and rebuilds the Turbine v1 and v2
+     * {@code /td-reload}: re-reads terrain-diffusion-mc.properties and rebuilds the Turbine v1 and v3
      * sessions (closing their tensors and buffers first), so VRAM caps, the GPU gate, backends and
      * batch sizes change without a restart. The diffusion models keep their sessions (their loader is
      * the guarded cuDNN 8.9.7 setup); world-shape settings apply to new worlds.
@@ -148,7 +148,7 @@ public class TerrainDiffusionMc implements ModInitializer {
             applyReloadedConfig(ctx.getSource().getServer());
             LOG.info("/td-reload: config re-read; {}", com.github.xandergos.terraindiffusionmc.twinscroll.TwinScroll.status());
             ctx.getSource().sendSuccess(() -> Component.literal("Terrain Diffusion config reloaded: Turbine "
-                    + Turbine.status() + ", Turbine v2 " + com.github.xandergos.terraindiffusionmc.underlands.TurbineV2.status()), true);
+                    + Turbine.status() + ", Turbine v3 " + com.github.xandergos.terraindiffusionmc.underlands.TurbineV3.status()), true);
         } catch (Exception e) {
             LOG.error("/td-reload failed", e);
             ctx.getSource().sendFailure(Component.literal("Reload failed: " + e.getMessage()));

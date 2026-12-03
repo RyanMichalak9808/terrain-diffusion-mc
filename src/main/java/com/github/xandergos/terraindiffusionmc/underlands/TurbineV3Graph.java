@@ -6,8 +6,8 @@ import static com.github.xandergos.terraindiffusionmc.twinscroll.OnnxBuilder.att
 import static com.github.xandergos.terraindiffusionmc.twinscroll.OnnxBuilder.attrInts;
 
 /**
- * The {@code turbine_v2.onnx} graph: per-block terrain substance for a batch of chunk columns,
- * written for {@link TurbineV2Kernel}'s Java twin op for op (FP32 math, uint8/int16 outputs).
+ * The {@code turbine_v3.onnx} graph: per-block terrain substance for a batch of chunk columns,
+ * written for {@link TurbineV3Kernel}'s Java twin op for op (FP32 math, uint8/int16 outputs).
  *
  * <p>Inputs (B fixed per session, C = 2S+1 cell corners and H = 16S block rows dynamic):</p>
  * <ul>
@@ -21,21 +21,21 @@ import static com.github.xandergos.terraindiffusionmc.twinscroll.OnnxBuilder.att
  * ((y &lt;&lt; 4 | z) &lt;&lt; 4 | x) with 0 air, 1 stone, 2 water, 3 lava; {@code section_uniform} int16 (B, S),
  * the id when the whole section is one block, else -1; {@code section_non_empty} int16 (B, S);
  * {@code heightmaps} int16 (B, 2, 256): WORLD_SURFACE_WG then OCEAN_FLOOR_WG as top Y + 1, or
- * {@value TurbineV2Kernel#NO_HEIGHT} when the column has no such block.</p>
+ * {@value TurbineV3Kernel#NO_HEIGHT} when the column has no such block.</p>
  *
  * <p>Ops used: Gather, Add, Sub, Mul, Neg, Min, Max, Slice, Unsqueeze, Reshape, Greater, Less, And,
  * Not, Equal, Where, Cast, Concat, ReduceMax, ReduceMin, ReduceSum. All run on the ONNX Runtime 1.18 CUDA
  * execution provider. There is no Div and no MatMul, so every value is the same IEEE single
  * precision result as the Java twin.</p>
  */
-public final class TurbineV2Graph {
-    public static final String MODEL_NAME = "turbine_v2";
+public final class TurbineV3Graph {
+    public static final String MODEL_NAME = "turbine_v3";
     public static final String MODEL_FILE = MODEL_NAME + ".onnx";
 
     public static final String IN_CORNERS = "corners", IN_SURFACE = "surface", IN_BLOCK_Y = "block_y", IN_SEA = "sea", IN_LAVA = "lava";
     public static final String OUT_IDS = "block_ids", OUT_UNIFORM = "section_uniform", OUT_NON_EMPTY = "section_non_empty", OUT_HEIGHTMAPS = "heightmaps";
 
-    private TurbineV2Graph() {
+    private TurbineV3Graph() {
     }
 
     public static byte[] build(int batch) {
@@ -86,13 +86,13 @@ public final class TurbineV2Graph {
         // Water: open water above the terrain surface and below sea level. Caves stay dry (oceans
         // have a solid roof over the underlands, and vanilla's aquifer lakes are not reproduced).
         String water = g.op("And", g.op("Less", IN_BLOCK_Y, IN_SEA), g.op("Not", g.op("Less", IN_BLOCK_Y, surf)));
-        String ids = g.op("Where", solid, g.constI32(TurbineV2Kernel.STONE),
-                g.op("Where", lavaRow, g.constI32(TurbineV2Kernel.LAVA),
-                        g.op("Where", water, g.constI32(TurbineV2Kernel.WATER), g.constI32(TurbineV2Kernel.AIR))));   // int32 (B, H, 16, 16)
+        String ids = g.op("Where", solid, g.constI32(TurbineV3Kernel.STONE),
+                g.op("Where", lavaRow, g.constI32(TurbineV3Kernel.LAVA),
+                        g.op("Where", water, g.constI32(TurbineV3Kernel.WATER), g.constI32(TurbineV3Kernel.AIR))));   // int32 (B, H, 16, 16)
 
         // Heightmaps: highest non-air (WORLD_SURFACE_WG) and highest stone (OCEAN_FLOOR_WG), as Y + 1.
         String hy = g.op("Add", IN_BLOCK_Y, g.constF(1f));
-        String none = g.constF(TurbineV2Kernel.NO_HEIGHT);
+        String none = g.constF(TurbineV3Kernel.NO_HEIGHT);
         String nonAir = g.op("Greater", ids, g.constI32(0));
         String ws = g.op("ReduceMax", new String[]{g.op("Where", nonAir, hy, none)}, attrInts("axes", 1), attrInt("keepdims", 1));
         String of = g.op("ReduceMax", new String[]{g.op("Where", solid, hy, none)}, attrInts("axes", 1), attrInt("keepdims", 1));

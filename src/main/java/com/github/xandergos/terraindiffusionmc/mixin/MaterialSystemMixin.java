@@ -23,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.Set;
 
 /**
- * Turbine v3: for chunks Turbine v2 filled, the material pass (bedrock, ores, deepslate, surface
+ * Turbine v3: for chunks Turbine v3 filled, the material pass (bedrock, ores, deepslate, surface
  * blocks) runs on the block array Turbine already produced instead of reading and writing the chunk
  * block by block ({@link TurbineV3Materials}). The rules themselves are vanilla's, unchanged.
  */

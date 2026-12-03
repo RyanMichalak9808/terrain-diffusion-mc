@@ -131,7 +131,10 @@ public final class TerrainDiffusionConfig {
             "twinscroll.turbine.batch_window_us", "underlands.batch_window_us",
             "twinscroll.turbine.gpu_min_points", "underlands.gpu_min_points",
             "inference.cuda.arena_extend_strategy", "twinscroll.arena_extend_strategy",
-            "distant_horizons.include_underlands", "dh_bridge.include_underlands");
+            "distant_horizons.include_underlands", "dh_bridge.include_underlands",
+            "twinscroll.turbine.v3_kernel", "twinscroll.turbine.v2_kernel",
+            "twinscroll.turbine.v3_batch", "twinscroll.turbine.v2_batch",
+            "twinscroll.turbine.v3_window_us", "twinscroll.turbine.v2_window_us");
 
     private static final Properties DEFAULTS = new Properties();
 
@@ -396,7 +399,7 @@ public final class TerrainDiffusionConfig {
     }
 
     // ---------------------------------------------------------------------
-    // VRAM budget and GPU gate (Turbine v2)
+    // VRAM budget and GPU gate (Turbine v3)
     // ---------------------------------------------------------------------
 
     /** VRAM the three diffusion models may use, in MB (reserved in the ceiling; their loader is guarded). */
@@ -421,7 +424,7 @@ public final class TerrainDiffusionConfig {
     }
 
     /**
-     * Ask ONNX Runtime to capture Turbine v2 as a CUDA graph. ONNX Runtime only allows that when the
+     * Ask ONNX Runtime to capture Turbine v3 as a CUDA graph. ONNX Runtime only allows that when the
      * inputs and outputs already live in GPU memory, which its Java API (1.18) cannot arrange, so the
      * session falls back to normal launches when the capture is refused. Off by default.
      */
@@ -458,37 +461,40 @@ public final class TerrainDiffusionConfig {
     }
 
     /** Requests smaller than this many points are computed in Java even when the GPU is active. Old key: {@code underlands.gpu_min_points}. */
-    /**
-     * 2 (default): Turbine v2 writes Terrain Diffusion chunks' terrain directly instead of vanilla's
-     * per-block noise fill. 1: vanilla noise fill (3.5.4 behaviour). Changing it on an existing world
-     * can leave small seams where old and new chunks meet.
-     */
     /** Turbine v3 check: run vanilla's material pass too and log any block where the fused pass differs. Slow, testing only. */
     public static boolean turbineV3Verify() {
         return readBoolean("twinscroll.turbine.v3_verify", false);
     }
 
+    /**
+     * 3 (default): Turbine v3 writes Terrain Diffusion chunks' terrain directly and builds their
+     * materials on the same block array. 1: vanilla noise fill (3.5.4 behaviour). An old config's 2
+     * counts as 3. Changing it on an existing world can leave small seams where old and new chunks meet.
+     */
     public static int turbineVersion() {
-        return Math.max(1, Math.min(3, readInt("twinscroll.turbine.version", 3)));
+        // 2 (3.6.0) and 3 (3.8.0) are one engine now: anything above 1 is Turbine v3.
+        return readInt("twinscroll.turbine.version", 3) <= 1 ? 1 : 3;
     }
 
-    /** Where the Turbine v2 per-block kernel runs: auto (GPU if available), gpu, onnx-cpu or java. Identical output. */
-    public static String turbineV2Kernel() {
-        String v = readString("twinscroll.turbine.v2_kernel", "auto");
+    /** Where the Turbine v3 per-block kernel runs: auto (GPU if available), gpu, onnx-cpu or java. Identical output. */
+    public static String turbineV3Kernel() {
+        String v = readAliased("twinscroll.turbine.v3_kernel", "twinscroll.turbine.v2_kernel");
+        if (v == null) v = "auto";
+        v = v.trim();
         return switch (v) {
             case "gpu", "onnx-cpu", "java" -> v;
             default -> "auto";
         };
     }
 
-    /** Chunks per Turbine v2 GPU batch: 4 for live play, 8 or 16 for headless pre-generation. */
-    public static int turbineV2Batch() {
-        return Math.max(1, Math.min(32, readInt("twinscroll.turbine.v2_batch", 4)));
+    /** Chunks per Turbine v3 GPU batch: 4 for live play, 8 or 16 for headless pre-generation. */
+    public static int turbineV3Batch() {
+        return Math.max(1, Math.min(32, readAliasedInt("twinscroll.turbine.v3_batch", "twinscroll.turbine.v2_batch", 4)));
     }
 
-    /** Microseconds the Turbine v2 dispatcher waits to fill a batch. */
-    public static int turbineV2WindowMicros() {
-        return Math.max(0, Math.min(20000, readInt("twinscroll.turbine.v2_window_us", 1000)));
+    /** Microseconds the Turbine v3 dispatcher waits to fill a batch. */
+    public static int turbineV3WindowMicros() {
+        return Math.max(0, Math.min(20000, readAliasedInt("twinscroll.turbine.v3_window_us", "twinscroll.turbine.v2_window_us", 1000)));
     }
 
     public static int turbineGpuMinPoints() {

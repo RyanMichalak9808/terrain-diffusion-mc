@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
- * Lets Turbine v2 build a section's block container around storage it already packed, instead of
+ * Lets Turbine v3 build a section's block container around storage it already packed, instead of
  * going through {@code PalettedContainer.unpack}, which copies the packed longs twice more.
  */
 @Mixin(PalettedContainer.class)

@@ -27,8 +27,8 @@ public final class ConfigPresets {
                     "inference.offload_models", "false",
                     "tile_size", "512",
                     "inference.gpu_concurrency", "2",
-                    "twinscroll.turbine.v2_batch", "16",
-                    "twinscroll.turbine.v2_window_us", "2000",
+                    "twinscroll.turbine.v3_batch", "16",
+                    "twinscroll.turbine.v3_window_us", "2000",
                     "twinscroll.turbine.gpu_batch", "65536",
                     "twinscroll.turbine.batch_window_us", "2000",
                     "distant_horizons.enabled", "false",
@@ -46,8 +46,8 @@ public final class ConfigPresets {
                     "inference.offload_models", "false",
                     "tile_size", "256",
                     "inference.gpu_concurrency", "1",
-                    "twinscroll.turbine.v2_batch", "4",
-                    "twinscroll.turbine.v2_window_us", "1000",
+                    "twinscroll.turbine.v3_batch", "4",
+                    "twinscroll.turbine.v3_window_us", "1000",
                     "twinscroll.turbine.gpu_batch", "32768",
                     "twinscroll.turbine.batch_window_us", "1500",
                     "distant_horizons.enabled", "true",
@@ -93,9 +93,9 @@ public final class ConfigPresets {
                     "twinscroll.overboost.backend", "auto",
                     "inference.offload_models", "false",
                     "twinscroll.turbine.version", "3",
-                    "twinscroll.turbine.v2_kernel", "auto",
-                    "twinscroll.turbine.v2_batch", "4",
-                    "twinscroll.turbine.v2_window_us", "1000",
+                    "twinscroll.turbine.v3_kernel", "auto",
+                    "twinscroll.turbine.v3_batch", "4",
+                    "twinscroll.turbine.v3_window_us", "1000",
                     "inference.diffusion.vram_limit_mb", "2560",
                     "inference.turbine.vram_limit_mb", "2048",
                     "inference.total_vram_ceiling_mb", "6144",
@@ -114,9 +114,9 @@ public final class ConfigPresets {
                     "twinscroll.overboost.backend", "auto",
                     "inference.offload_models", "false",
                     "twinscroll.turbine.version", "3",
-                    "twinscroll.turbine.v2_kernel", "auto",
-                    "twinscroll.turbine.v2_batch", "16",
-                    "twinscroll.turbine.v2_window_us", "2500",
+                    "twinscroll.turbine.v3_kernel", "auto",
+                    "twinscroll.turbine.v3_batch", "16",
+                    "twinscroll.turbine.v3_window_us", "2500",
                     "inference.diffusion.vram_limit_mb", "3072",
                     "inference.turbine.vram_limit_mb", "2560",
                     "inference.total_vram_ceiling_mb", "6656",
@@ -128,17 +128,17 @@ public final class ConfigPresets {
                     "telemetry.slow_chunk_ms", "5000"));
 
     public static final Preset SERVER_CPU = new Preset("server-cpu", "Server: No GPU",
-            "GPU-less host: the Java Turbine v2 kernel (no ONNX CPU overhead; still cuts the noise fill "
+            "GPU-less host: the Java Turbine v3 kernel (no ONNX CPU overhead; still cuts the noise fill "
                     + "from ~15 ms to ~4 ms per chunk), Java Turbine and CPU Overboost, no GPU gate, no "
                     + "nvidia-smi queries. VRAM caps are left alone (nothing uses them).",
             true, map(
                     "inference.device", "cpu",
                     "twinscroll.turbine.version", "3",
-                    "twinscroll.turbine.v2_kernel", "java",
+                    "twinscroll.turbine.v3_kernel", "java",
                     "twinscroll.turbine.backend", "java",
                     "twinscroll.overboost.backend", "cpu",
-                    "twinscroll.turbine.v2_batch", "4",
-                    "twinscroll.turbine.v2_window_us", "1000",
+                    "twinscroll.turbine.v3_batch", "4",
+                    "twinscroll.turbine.v3_window_us", "1000",
                     "inference.gpu_concurrency", "0",
                     "telemetry.enabled", "true",
                     "telemetry.summary_seconds", "300",
@@ -158,7 +158,7 @@ public final class ConfigPresets {
     public static Map<String, String> resolve(Preset preset) {
         Map<String, String> m = new LinkedHashMap<>(preset.values());
         if (preset == SERVER_PREGEN && Runtime.getRuntime().maxMemory() < 6L * 1024 * 1024 * 1024) {
-            m.put("twinscroll.turbine.v2_batch", "8");
+            m.put("twinscroll.turbine.v3_batch", "8");
         }
         return m;
     }

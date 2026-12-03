@@ -51,7 +51,7 @@ public final class WorldgenTelemetry {
         CARVERS("carvers"),
         FEATURES("features"),
         UNDERLANDS_DECOR("vaults+lichen"),
-        TURBINE_V2("turbine v2 writer");
+        TURBINE_V3("turbine v3 writer");
 
         final String label;
         final AtomicLong count = new AtomicLong();
@@ -192,7 +192,7 @@ public final class WorldgenTelemetry {
     private static synchronized void summarize() {
         long now = System.nanoTime();
         double span = (now - intervalStart) / 1e9;
-        long chunks = Stage.NOISE.count.get() + Stage.TURBINE_V2.count.get();
+        long chunks = Stage.NOISE.count.get() + Stage.TURBINE_V3.count.get();
         long decorated = Stage.FEATURES.count.get();
         if (chunks == 0 && decorated == 0 && Stage.BIOMES.count.get() == 0) {
             resetBaselines();
@@ -225,24 +225,22 @@ public final class WorldgenTelemetry {
             sb.append("0 GPU batches");
         }
         if (jp > 0) sb.append(", Java ").append(jp).append(" points in ").append(Math.round(jn / 1e6)).append(" ms CPU");
-        long[] v2 = com.github.xandergos.terraindiffusionmc.underlands.TurbineV2.counters();
-        if (com.github.xandergos.terraindiffusionmc.underlands.TurbineV2.enabled()) {
+        long[] v2 = com.github.xandergos.terraindiffusionmc.underlands.TurbineV3.counters();
+        long[] v3 = com.github.xandergos.terraindiffusionmc.underlands.TurbineV3Materials.counters();
+        if (com.github.xandergos.terraindiffusionmc.underlands.TurbineV3.enabled()) {
             long c = v2[0] - v2Start[0], fb = v2[1] - v2Start[1], g = v2[2] - v2Start[2];
             long un = v2[3] - v2Start[3], mx = v2[4] - v2Start[4], sk = v2[5] - v2Start[5];
-            sb.append(" | Turbine v2 ").append(com.github.xandergos.terraindiffusionmc.underlands.TurbineV2.status()).append(": ")
-                    .append(c).append(" chunks written directly (").append(g).append(" via GPU), ")
+            sb.append(" | Turbine v3 ").append(com.github.xandergos.terraindiffusionmc.underlands.TurbineV3.status()).append(": ")
+                    .append(c).append(" chunks written directly (").append(g).append(" via GPU, ")
+                    .append(v3[0] - v3Start[0]).append(" with fused materials), ")
                     .append(fb).append(" used vanilla fill (structures/blending); sections: ")
-                    .append(un).append(" uniform, ").append(mx).append(" mixed, ").append(sk).append(" untouched air");
-        }
-        v2Start = v2;
-        long[] v3 = com.github.xandergos.terraindiffusionmc.underlands.TurbineV3Materials.counters();
-        if (com.github.xandergos.terraindiffusionmc.underlands.TurbineV3Materials.enabled()) {
-            sb.append(" | Turbine v3 materials: ").append(v3[0] - v3Start[0]).append(" chunks fused, sections ")
-                    .append(v3[1] - v3Start[1]).append(" repacked, ").append(v3[2] - v3Start[2]).append(" unchanged");
-            if (v3[3] > v3Start[3]) sb.append(", ").append(v3[3] - v3Start[3]).append(" writes above the array");
+                    .append(un).append(" uniform, ").append(mx).append(" mixed, ").append(sk).append(" untouched air, ")
+                    .append(v3[1] - v3Start[1]).append(" repacked by materials");
+            if (v3[3] > v3Start[3]) sb.append(", ").append(v3[3] - v3Start[3]).append(" material writes above the array");
             if (v3[4] > v3Start[4]) sb.append(", verify ").append(v3[4] - v3Start[4]).append(" chunks checked, ")
                     .append(v3[5] - v3Start[5]).append(" differ");
         }
+        v2Start = v2;
         v3Start = v3;
         String gate = VramBudgetManager.intervalLine();
         if (gate != null) sb.append(" | GPU gate ").append(gate);
@@ -332,7 +330,7 @@ public final class WorldgenTelemetry {
         gcNanosStart = ms;
         allocStart = allocatedBytes();
         turbineStart = Turbine.counters();
-        v2Start = com.github.xandergos.terraindiffusionmc.underlands.TurbineV2.counters();
+        v2Start = com.github.xandergos.terraindiffusionmc.underlands.TurbineV3.counters();
         for (Stage s : STAGES) {
             s.count.set(0);
             s.nanos.set(0);

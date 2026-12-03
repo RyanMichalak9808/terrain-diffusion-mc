@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAccumulator;
 
 /**
- * VRAM budget and GPU contention gate for every ONNX session TTD runs (Turbine v2 step 1).
+ * VRAM budget and GPU contention gate for every ONNX session TTD runs (Turbine v3 step 1).
  *
  * <h2>Budgets</h2>
  * {@code inference.diffusion.vram_limit_mb} and {@code inference.turbine.vram_limit_mb} cap each

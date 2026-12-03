@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.8.2 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.8.3 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -11,9 +11,15 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 - Optional: Distant Horizons 3.3+; Voxy 0.2.20+ (single player / LAN host); td-vanilla-structures (Vast Structures 1.0.5) for extra structures
 
 ## Downloads
-In `releases/3.8.2/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
-- Windows: run `get-3.8.2-cuda-jar.bat` (NVIDIA) or `get-3.8.2-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
-- Linux/macOS: `join-3.8.2-jars.sh`, then check the jar against `SHA256SUMS-3.8.2.txt`.
+In `releases/3.8.3/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
+- Windows: run `get-3.8.3-cuda-jar.bat` (NVIDIA) or `get-3.8.3-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
+- Linux/macOS: `join-3.8.3-jars.sh`, then check the jar against `SHA256SUMS-3.8.3.txt`.
+
+## 3.8.3: Turbine v2 and v3 are one engine
+- **One Turbine v3.** The direct terrain writer (3.6.0's "Turbine v2") and the fused material pass (3.8.0's "Turbine v3") are now a single engine, Turbine v3, with one on/off setting. Every Terrain Diffusion chunk gets both: terrain written straight into the chunk (per-block step on the GPU on the CUDA build), then bedrock, ores, deepslate and surface blocks worked out on the same block array. The worlds it makes are unchanged (re-checked block by block against vanilla's material pass: 544 chunks, 0 differences).
+- `twinscroll.turbine.version` is now **3** (Turbine v3) or **1** (vanilla fill). An old config that says 2 is read as 3, so the separate "fill only" mode is gone.
+- Renamed keys: `twinscroll.turbine.v2_kernel`, `v2_batch` and `v2_window_us` are now `twinscroll.turbine.v3_kernel`, `v3_batch` and `v3_window_us`. Old configs keep working (the old names are still read, and saving from the settings menu comments them out). The graph is now called `turbine_v3.onnx` in the log.
+- The settings menu and all presets show the single engine; the Worldgen summary has one "Turbine v3" part with both the direct-write and the fused-material counts.
 
 ## 3.8.2: Less heap during generation
 Measured on a test server: the same 256 chunks at scale 3, tiles already built, then a heap dump.

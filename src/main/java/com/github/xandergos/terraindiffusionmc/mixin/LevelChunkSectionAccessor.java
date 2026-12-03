@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** Lets Turbine v2 swap in a section's block container built directly from GPU output. */
+/** Lets Turbine v3 swap in a section's block container built directly from GPU output. */
 @Mixin(LevelChunkSection.class)
 public interface LevelChunkSectionAccessor {
     @Mutable

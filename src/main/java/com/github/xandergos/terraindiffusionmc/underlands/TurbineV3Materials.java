@@ -44,12 +44,12 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.LongStream;
 
 /**
- * Turbine v3: the fused material pass. For a chunk Turbine v2 just filled, vanilla's
+ * Turbine v3, second half: the fused material pass. For a chunk {@link TurbineV3} just filled, vanilla's
  * {@code MaterialSystem.buildSurface} would read every block of the column back out of the chunk
  * and write deepslate, ores, dirt, grass and so on one {@code setBlockState} at a time; profiling
  * showed that reading and writing is most of the "materials" time, not the rules.
  *
- * <p>This runs the same loop over the block array Turbine v2 produced (still in memory on this
+ * <p>This runs the same loop over the block array Turbine v3 produced (still in memory on this
  * thread), calls the same compiled material rule with the same context values in the same order,
  * and then packs each changed section once into its final palette. Heightmaps are recomputed with
  * vanilla's {@code Heightmap.primeHeightmaps}. The result is the same chunk vanilla would make,
@@ -58,7 +58,7 @@ import java.util.stream.LongStream;
 public final class TurbineV3Materials {
     private static final Logger LOG = LoggerFactory.getLogger("TTD-Turbine");
     private static final Strategy<BlockState> STRATEGY = Strategy.createForBlockStates(Block.BLOCK_STATE_REGISTRY);
-    private static final BlockState[] V2_STATES = {
+    private static final BlockState[] FILL_STATES = {
             Blocks.AIR.defaultBlockState(), Blocks.STONE.defaultBlockState(),
             Blocks.WATER.defaultBlockState(), Blocks.LAVA.defaultBlockState()};
 
@@ -70,7 +70,7 @@ public final class TurbineV3Materials {
                              int blockX, int blockZ, int height);
     }
 
-    private record Pending(ChunkAccess chunk, TurbineV2Kernel.Column column, int minY) {
+    private record Pending(ChunkAccess chunk, TurbineV3Kernel.Column column, int minY) {
     }
 
     private static final ThreadLocal<Pending> PENDING = new ThreadLocal<>();
@@ -86,11 +86,11 @@ public final class TurbineV3Materials {
     }
 
     public static boolean enabled() {
-        return TurbineV2.enabled() && TerrainDiffusionConfig.turbineVersion() >= 3;
+        return TurbineV3.enabled();
     }
 
-    /** Called by Turbine v2 after it wrote a chunk: the block array is kept for the material pass that follows on this thread. */
-    static void offer(ChunkAccess chunk, TurbineV2Kernel.Column column, int minY) {
+    /** Called by Turbine v3 after it wrote a chunk: the block array is kept for the material pass that follows on this thread. */
+    static void offer(ChunkAccess chunk, TurbineV3Kernel.Column column, int minY) {
         PENDING.set(enabled() ? new Pending(chunk, column, minY) : null);
     }
 
@@ -112,7 +112,7 @@ public final class TurbineV3Materials {
         final List<Object[]> outside = new ArrayList<>();
         long outsideWrites;
 
-        void load(ChunkAccess chunk, TurbineV2Kernel.Column col, int minY, boolean verify) {
+        void load(ChunkAccess chunk, TurbineV3Kernel.Column col, int minY, boolean verify) {
             this.chunk = chunk;
             this.verify = verify;
             this.sections = col.sections;
@@ -125,7 +125,7 @@ public final class TurbineV3Materials {
             if (dirty.length < col.sections) dirty = new boolean[col.sections];
             Arrays.fill(dirty, 0, col.sections, false);
             byte[] ids = col.ids;
-            for (int i = 0; i < n; i++) states[i] = V2_STATES[ids[i]];
+            for (int i = 0; i < n; i++) states[i] = FILL_STATES[ids[i]];
             outside.clear();
             outsideWrites = 0;
         }
@@ -175,7 +175,7 @@ public final class TurbineV3Materials {
     }
 
     /**
-     * Runs the fused material pass if Turbine v2 filled this chunk on this thread.
+     * Runs the fused material pass if Turbine v3 filled this chunk on this thread.
      *
      * @return true when the chunk was handled (vanilla's pass is skipped)
      */
