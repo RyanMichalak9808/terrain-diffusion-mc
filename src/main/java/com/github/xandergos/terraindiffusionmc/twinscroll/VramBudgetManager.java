@@ -110,12 +110,48 @@ public final class VramBudgetManager {
      * Blocks until a GPU permit is free. {@code onGpu=false} (CPU sessions) never waits. Always use in
      * try-with-resources around a single {@code session.run}.
      */
+    /** Set on the inference thread while it runs a background (Distant Horizons LOD) tile. */
+    private static final ThreadLocal<Boolean> BACKGROUND = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    /** Chunk work (Turbine batches, foreground tiles, Overboost) currently waiting for the gate. */
+    private static final java.util.concurrent.atomic.AtomicInteger foregroundWaiting = new java.util.concurrent.atomic.AtomicInteger();
+    private static final AtomicLong backgroundYields = new AtomicLong();
+
+    /** Marks the calling thread's GPU runs as background work, which lets chunk work go first at the gate. */
+    public static void setBackground(boolean background) {
+        BACKGROUND.set(background);
+    }
+
     public static Permit acquire(boolean onGpu) {
         if (!onGpu) return NONE;
         Semaphore g = gate();
         if (g == null) return NONE;
         long t0 = System.nanoTime();
-        g.acquireUninterruptibly();
+        if (BACKGROUND.get()) {
+            // Background LOD tiles step aside while any chunk work is waiting for the GPU.
+            boolean yielded = false;
+            while (true) {
+                if (foregroundWaiting.get() > 0) {
+                    yielded = true;
+                    java.util.concurrent.locks.LockSupport.parkNanos(200_000L);
+                    continue;
+                }
+                try {
+                    if (g.tryAcquire(1, java.util.concurrent.TimeUnit.MILLISECONDS)) break;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    g.acquireUninterruptibly();
+                    break;
+                }
+            }
+            if (yielded) backgroundYields.incrementAndGet();
+        } else {
+            foregroundWaiting.incrementAndGet();
+            try {
+                g.acquireUninterruptibly();
+            } finally {
+                foregroundWaiting.decrementAndGet();
+            }
+        }
         long t1 = System.nanoTime();
         long w = t1 - t0;
         if (w > 50_000L) {
@@ -137,8 +173,10 @@ public final class VramBudgetManager {
         long w = waits.getAndSet(0);
         long wn = waitNanos.getAndSet(0);
         long wm = waitMax.getThenReset();
+        long y = backgroundYields.getAndSet(0);
         if (h == 0) return null;
-        return String.format(Locale.ROOT, "%d GPU runs, busy %d ms; %d waited avg %.1f ms, max %d ms",
-                h, Math.round(hn / 1e6), w, w == 0 ? 0.0 : wn / 1e6 / w, Math.round(wm / 1e6));
+        return String.format(Locale.ROOT, "%d GPU runs, busy %d ms; %d waited avg %.1f ms, max %d ms%s",
+                h, Math.round(hn / 1e6), w, w == 0 ? 0.0 : wn / 1e6 / w, Math.round(wm / 1e6),
+                y == 0 ? "" : "; LOD tiles let chunk work go first " + y + "x");
     }
 }

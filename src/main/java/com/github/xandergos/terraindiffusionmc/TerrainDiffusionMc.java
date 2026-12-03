@@ -128,7 +128,7 @@ public class TerrainDiffusionMc implements ModInitializer {
 
     /**
      * Re-applies settings after the config was re-read (by /td-reload, /td-config or the settings
-     * screen): rebuilds the Turbine v1 and v3 sessions and cave entrances for the loaded world.
+     * screen): rebuilds the Turbine v3 cave field and block sessions and cave entrances for the loaded world.
      */
     public static void applyReloadedConfig(net.minecraft.server.MinecraftServer server) {
         if (Turbine.seed() != null && server != null && server.overworld() != null) {
@@ -137,7 +137,7 @@ public class TerrainDiffusionMc implements ModInitializer {
     }
 
     /**
-     * {@code /td-reload}: re-reads terrain-diffusion-mc.properties and rebuilds the Turbine v1 and v3
+     * {@code /td-reload}: re-reads terrain-diffusion-mc.properties and rebuilds the Turbine v3 cave field and block
      * sessions (closing their tensors and buffers first), so VRAM caps, the GPU gate, backends and
      * batch sizes change without a restart. The diffusion models keep their sessions (their loader is
      * the guarded cuDNN 8.9.7 setup); world-shape settings apply to new worlds.

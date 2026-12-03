@@ -438,7 +438,7 @@ public final class TerrainDiffusionConfig {
     }
 
     /**
-     * Where Turbine (the cave density and ore motherlode graph, {@code turbine_v1.onnx}) runs:
+     * Where the Turbine v3 cave field (cave density and ore motherlode graph, {@code turbine_v3_field.onnx}) runs:
      * {@code auto} (GPU when a CUDA/DirectML session passes its self-test, otherwise Java),
      * {@code gpu} (same, but log loudly if the GPU is unavailable), {@code onnx-cpu} (the ONNX graph on
      * the CPU execution provider) or {@code java} (the Java fallback). All give identical output.
@@ -472,8 +472,8 @@ public final class TerrainDiffusionConfig {
      * counts as 3. Changing it on an existing world can leave small seams where old and new chunks meet.
      */
     public static int turbineVersion() {
-        // 2 (3.6.0) and 3 (3.8.0) are one engine now: anything above 1 is Turbine v3.
-        return readInt("twinscroll.turbine.version", 3) <= 1 ? 1 : 3;
+        // Turbine v3 is the only engine since 3.8.4; an old twinscroll.turbine.version (1, 2 or 3) is ignored.
+        return 3;
     }
 
     /** Where the Turbine v3 per-block kernel runs: auto (GPU if available), gpu, onnx-cpu or java. Identical output. */

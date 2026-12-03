@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.8.6 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.8.7 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -11,9 +11,16 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 - Optional: Distant Horizons 3.3+; Voxy 0.2.20+ (single player / LAN host); td-vanilla-structures (Vast Structures 1.0.6) for extra structures
 
 ## Downloads
-In `releases/3.8.6/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
-- Windows: run `get-3.8.6-cuda-jar.bat` (NVIDIA) or `get-3.8.6-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
-- Linux/macOS: `join-3.8.6-jars.sh`, then check the jar against `SHA256SUMS-3.8.6.txt`.
+In `releases/3.8.7/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
+- Windows: run `get-3.8.7-cuda-jar.bat` (NVIDIA) or `get-3.8.7-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
+- Linux/macOS: `join-3.8.7-jars.sh`, then check the jar against `SHA256SUMS-3.8.7.txt`.
+
+## 3.8.7: Turbine v3 is the only engine, and the GPU is no longer clogged by cave batches
+- **The cave stage no longer computes 65,536 points every time.** Ryan's 3.8.2 Chunky log showed the GPU gate busy 26 of every 30 seconds, and almost all of it was the cave field ("Turbine v1"): every batch ran its full configured size (65,536 points with the Pre-generate preset) even when it held about 2,000 real points, at 37 ms a batch. Chunk threads spent most of their time waiting for it (noise fill 72 ms wall but 16 ms CPU). The graph now takes any point count, and each batch runs only what it holds, rounded up to a power of two. Measured with the same graph on ONNX Runtime CPU and the same 256 chunks: **170 ms per batch before, 10 to 11 ms after**, and the chunks loaded in 81 to 85 s instead of 126 s. On the GPU it should free most of the gate for the terrain model and the block step. Worlds are unchanged (self-test checks the graph against Java at both the largest and the smallest batch size; the same chunks give the same sections).
+- **Turbine v1 is retired as a separate engine.** Its math stays (caves, ore lodes and lava rivers come from it), but it is now the first stage of Turbine v3, the cave field, and its graph is `turbine_v3_field.onnx`. `twinscroll.turbine.version` is gone: Turbine v3 is always on, and an old config's 1, 2 or 3 is ignored. Chunks next to villages and other ground-shaping structures still use vanilla's fill automatically. The Java fallback for machines without a GPU is unchanged (`twinscroll.turbine.backend=java`, `twinscroll.turbine.v3_kernel=java`).
+- **Distant Horizons tiles let chunk work go first at the GPU gate.** A terrain tile only Distant Horizons asked for now steps aside while any chunk work (cave field, block step, Overboost, tiles real chunks need) is waiting for the GPU. The Worldgen summary's GPU gate part says how often that happened.
+- **Live Turbine v3 numbers in the Inference summary** (chunks written, via GPU, with fused materials, vanilla fill) next to the cave field's.
+- Looked at and not done: one fused graph for everything (the cave field is cached and shared between neighbouring chunks and by the ore rules, so fusing it would recompute it per chunk); ping-pong batches and off-heap staging pools (Turbine v3 already reuses pinned direct buffers, and with one GPU gate the overlap would save well under a millisecond per batch); ONNX Runtime IoBinding (not in ONNX Runtime's Java API, and it would mean managing GPU memory inside the protected native stack); skipping the first section pack for chunks the material pass repacks (about 0.3 ms per chunk, while the CPU is mostly idle); handling structure chunks (13%) in Turbine v3 (it would have to match vanilla's structure terrain shaping exactly). Moving the tile CPU step (upsampling, biomes) off the inference thread was built and tested, but it changed a few blocks between runs, so it is not in this release.
 
 ## 3.8.6: Overboost buildings you can walk through, tidier trails
 - **Modules meet at the same height.** Overboost gave every 8x8 module its own floor level to follow the ground, so neighbouring modules often sat a tier (6 blocks) or more apart and walking from one to the next ran into a wall. Floors are now levelled outward from the gatehouse: each module takes the floor of the module you enter it from. Where the ground climbs or falls a tier, a courtyard or terrace becomes a stair; where it climbs more than one tier, the module there gives way to a climbing stair (the sanctum never does), so temples walk up their peak instead of burying half the building.

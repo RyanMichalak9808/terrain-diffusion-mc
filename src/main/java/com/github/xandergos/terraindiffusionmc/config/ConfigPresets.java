@@ -93,7 +93,6 @@ public final class ConfigPresets {
                     "twinscroll.turbine.backend", "auto",
                     "twinscroll.overboost.backend", "auto",
                     "inference.offload_models", "false",
-                    "twinscroll.turbine.version", "3",
                     "twinscroll.turbine.v3_kernel", "auto",
                     "twinscroll.turbine.v3_batch", "4",
                     "twinscroll.turbine.v3_window_us", "1000",
@@ -114,7 +113,6 @@ public final class ConfigPresets {
                     "twinscroll.turbine.backend", "auto",
                     "twinscroll.overboost.backend", "auto",
                     "inference.offload_models", "false",
-                    "twinscroll.turbine.version", "3",
                     "twinscroll.turbine.v3_kernel", "auto",
                     "twinscroll.turbine.v3_batch", "16",
                     "twinscroll.turbine.v3_window_us", "2500",
@@ -134,7 +132,6 @@ public final class ConfigPresets {
                     + "nvidia-smi queries. VRAM caps are left alone (nothing uses them).",
             true, map(
                     "inference.device", "cpu",
-                    "twinscroll.turbine.version", "3",
                     "twinscroll.turbine.v3_kernel", "java",
                     "twinscroll.turbine.backend", "java",
                     "twinscroll.overboost.backend", "cpu",

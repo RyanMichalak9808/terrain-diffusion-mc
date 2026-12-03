@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * Diffusion chunks. (3.6.0 shipped the fill as "Turbine v2" and 3.8.0 added the material pass as a
  * separate v3 option; since 3.8.3 they are one engine.)
  *
- * <p>Profiling 3.5.4 showed the caves themselves (Turbine v1, cell corners only) are about 2% of
+ * <p>Profiling 3.5.4 showed the caves themselves (the cave field, cell corners only) are about 2% of
  * chunk CPU time; the expensive part is vanilla's {@code doFill}, which runs the generic density
  * machinery and the aquifer for every block of a 2,000+ block tall column and writes stone one
  * {@code setBlockState} at a time. Turbine v3 keeps v1's cave field (same corners, same GPU batch,
@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>Water: open water above the terrain surface and below sea level; caves are dry (oceans keep a
  * solid roof over the underlands) (vanilla's aquifer lakes are not reproduced, which is most of the saving). Chunks with
  * terrain-adapting structures (villages, trail ruins: the "beardifier") or old-chunk blending use
- * the vanilla fill, so they still sit correctly. Set {@code twinscroll.turbine.version=1} for the
+ * the vanilla fill, so they still sit correctly. (Before 3.8.4, {@code twinscroll.turbine.version=1} gave the
  * vanilla fill everywhere.</p>
  */
 public final class TurbineV3 {
@@ -99,12 +99,7 @@ public final class TurbineV3 {
         Runner old = runner;
         runner = null;
         if (old != null) old.close();
-        enabled = TerrainDiffusionConfig.turbineVersion() >= 2;
-        if (!enabled) {
-            status = "off (twinscroll.turbine.version=1, vanilla noise fill)";
-            LOG.info("Turbine v3: off, chunks use vanilla's noise fill");
-            return;
-        }
+        enabled = true;
         String mode = TerrainDiffusionConfig.turbineV3Kernel();
         boolean cpuOnly = "cpu".equals(TerrainDiffusionConfig.inferenceDevice());
         if ("java".equals(mode) || (cpuOnly && !"onnx-cpu".equals(mode))) {

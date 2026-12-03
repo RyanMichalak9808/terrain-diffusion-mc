@@ -9,7 +9,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * Writes a {@link KernelProgram} as an ONNX model (opset 17) with fixed input shapes.
+ * Writes a {@link KernelProgram} as an ONNX model (opset 17) with a dynamic point count N, so a
+ * batch only computes the points it actually holds (the runner rounds N up to a power of two).
  *
  * <p>The graph has no trained weights. Its only initializers are scalar constants of the math
  * (0.5, 6, 15, ...) and the int64 bounds Slice needs. It uses only Add, Sub, Mul, Min, Max, Abs,
@@ -34,10 +35,20 @@ public final class OnnxGraphWriter {
     public static byte[] write(KernelProgram program, int batch) {
         Proto graph = new Proto();
         List<Node> nodes = program.nodes();
+        // N at run time: Shape of the first input. Slice bounds of the concatenated lanes are N * lane.
+        String firstInput = null;
+        for (Node n : nodes) {
+            if (n.op == KernelProgram.Op.INPUT) {
+                firstInput = n.name;
+                break;
+            }
+        }
+        String dynN = "ttd_n";
+        graph.message(1, node("Shape", dynN, new String[]{firstInput}));
         for (Node n : nodes) {
             String out = name(n);
             switch (n.op) {
-                case INPUT -> graph.message(11, valueInfo(n.name, FLOAT, batch));
+                case INPUT -> graph.message(11, valueInfo(n.name, FLOAT, -1));
                 case TABLE -> graph.message(11, valueInfo(n.name, elemType(n.type), n.tableLength));
                 case CONST -> graph.message(5, n.type == KernelProgram.Type.F32 ? scalarF(out, n.constF) : scalarI(out, n.constI));
                 case ADD -> graph.message(1, node("Add", out, args(nodes, n)));
@@ -54,8 +65,10 @@ public final class OnnxGraphWriter {
                 case CONCAT -> graph.message(1, node("Concat", out, args(nodes, n)).message(5, intAttr("axis", 0)));
                 case SLICE -> {
                     String starts = out + "_s", ends = out + "_e", axes = out + "_a";
-                    graph.message(5, vectorI(starts, (long) n.sliceLane * batch));
-                    graph.message(5, vectorI(ends, (long) (n.sliceLane + 1) * batch));
+                    graph.message(5, vectorI(starts + "_k", n.sliceLane));
+                    graph.message(5, vectorI(ends + "_k", n.sliceLane + 1L));
+                    graph.message(1, node("Mul", starts, new String[]{dynN, starts + "_k"}));
+                    graph.message(1, node("Mul", ends, new String[]{dynN, ends + "_k"}));
                     graph.message(5, vectorI(axes, 0));
                     graph.message(1, node("Slice", out, new String[]{name(nodes.get(n.args[0])), starts, ends, axes}));
                 }
@@ -65,7 +78,7 @@ public final class OnnxGraphWriter {
         List<String> outNames = program.outputNames();
         for (int i = 0; i < outIds.size(); i++) {
             graph.message(1, node("Identity", outNames.get(i), new String[]{name(nodes.get(outIds.get(i)))}));
-            graph.message(12, valueInfo(outNames.get(i), FLOAT, batch));
+            graph.message(12, valueInfo(outNames.get(i), FLOAT, -1));
         }
         graph.string(2, Turbine.GRAPH_NAME);
 
@@ -124,7 +137,8 @@ public final class OnnxGraphWriter {
     }
 
     private static Proto valueInfo(String name, int elemType, long length) {
-        Proto dim = new Proto().varint(1, length);
+        // length < 0: the dynamic point count "N".
+        Proto dim = length < 0 ? new Proto().string(2, "N") : new Proto().varint(1, length);
         Proto shape = new Proto().message(1, dim);
         Proto tensorType = new Proto().varint(1, elemType).message(2, shape);
         Proto type = new Proto().message(1, tensorType);

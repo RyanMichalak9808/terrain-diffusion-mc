@@ -17,7 +17,7 @@ import com.github.xandergos.terraindiffusionmc.underlands.Turbine;
  *
  * <p>Channels:</p>
  * <ul>
- *   <li>{@link Channel#TURBINE} ({@code turbine_v1.onnx}): the per-chunk FP32 graph for 3D
+ *   <li>{@link Channel#TURBINE} ({@code turbine_v3_field.onnx}, the Turbine v3 cave field): the per-chunk FP32 graph for 3D
  *   {@code cave_density} and the ore motherlode noise, see {@link Turbine}.</li>
  *   <li>{@link Channel#OVERBOOST} ({@code overboost_v1.onnx}): the FP32 mega-structure blueprint model,
  *   see {@link Overboost}. Loaded on first use, kept resident (never offloaded).</li>
@@ -30,7 +30,7 @@ public final class TwinScroll {
 
     /** The custom model channels TwinScroll routes. */
     public enum Channel {
-        TURBINE("turbine_v1.onnx", "cave density and ore motherlode noise"),
+        TURBINE("turbine_v3_field.onnx", "cave density and ore motherlode noise"),
         OVERBOOST("overboost_v1.onnx", "mega-structure blueprints");
 
         public final String modelFile;

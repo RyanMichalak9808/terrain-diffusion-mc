@@ -339,7 +339,7 @@ public final class UnderlandsKernelCheck {
         if (args.length > 0) {
             Path out = Path.of(args[0]);
             Files.createDirectories(out.toAbsolutePath().getParent());
-            Files.write(out, OnnxGraphWriter.write(Turbine.PROGRAM, batch));  // conventionally named turbine_v1.onnx
+            Files.write(out, OnnxGraphWriter.write(Turbine.PROGRAM, batch));  // conventionally named turbine_v3_field.onnx
             System.out.println("Wrote graph to " + out.toAbsolutePath());
         }
         if (args.length > 2 && args[1].equals("entrances")) {
@@ -366,7 +366,7 @@ public final class UnderlandsKernelCheck {
                 try (Turbine.OnnxRunner runner = new Turbine.OnnxRunner(seed, batch, 0, false)) {
                     float[][] p = Turbine.probe(layout, batch, worldSeed * 31 + scale);
                     long t0 = System.nanoTime();
-                    float[][] onnx = runner.runBatch(p[0], p[1], p[2], p[3]);
+                    float[][] onnx = runner.runBatch(p[0], p[1], p[2], p[3], batch);
                     long t1 = System.nanoTime();
                     float[][] java = new float[UnderlandsProgram.OUTPUTS.length][batch];
                     Turbine.evaluateJava(seed, batch, p[0], p[1], p[2], p[3], java);

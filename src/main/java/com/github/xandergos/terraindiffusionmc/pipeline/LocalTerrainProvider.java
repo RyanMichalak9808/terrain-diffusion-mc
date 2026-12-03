@@ -430,6 +430,20 @@ public final class LocalTerrainProvider {
         if (telemetry) InferenceTelemetry.cacheMiss();
         long requestedAt = System.nanoTime();
         FutureTask<HeightmapData> task = new FutureTask<>(() -> {
+            // A tile only Distant Horizons asked for runs as background work at the GPU gate.
+            com.github.xandergos.terraindiffusionmc.twinscroll.VramBudgetManager.setBackground(PENDING_LOW.containsKey(key));
+            try {
+                return genHeightmapNow(key, i1, j1, i2, j2, scale, telemetry, requestedAt);
+            } finally {
+                com.github.xandergos.terraindiffusionmc.twinscroll.VramBudgetManager.setBackground(false);
+            }
+        });
+        return awaitTile(key, task, i1, j1, i2, j2, telemetry, requestedAt);
+    }
+
+    private HeightmapData genHeightmapNow(CacheKey key, int i1, int j1, int i2, int j2, int scale,
+                                          boolean telemetry, long requestedAt) throws Exception {
+        {
             long startedAt = System.nanoTime();
             long[] modelBefore = InferenceTelemetry.modelNanos();
             long computedWindowCountBefore = pipeline.getTotalComputedWindowCount();
@@ -454,7 +468,11 @@ public final class LocalTerrainProvider {
             PENDING.remove(key);
             PENDING_LOW.remove(key);
             return data;
-        });
+        }
+    }
+
+    private HeightmapData awaitTile(CacheKey key, FutureTask<HeightmapData> task, int i1, int j1, int i2, int j2,
+                                    boolean telemetry, long requestedAt) {
         Future<HeightmapData> existing = PENDING.putIfAbsent(key, task);
         FutureTask<HeightmapData> toRun = (existing == null) ? task : (FutureTask<HeightmapData>) existing;
         boolean low = isLowPriority();

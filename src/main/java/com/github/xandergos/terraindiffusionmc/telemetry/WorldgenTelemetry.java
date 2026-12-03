@@ -218,7 +218,7 @@ public final class WorldgenTelemetry {
         long gb = t[1] - turbineStart[1], gp = t[0] - turbineStart[0], gn = t[2] - turbineStart[2];
         long jp = t[3] - turbineStart[3], jn = t[4] - turbineStart[4];
         turbineStart = t;
-        sb.append(" | Turbine ").append(Turbine.status()).append(": ");
+        sb.append(" | Turbine v3 cave field ").append(Turbine.status()).append(": ");
         if (gb > 0) {
             sb.append(gb).append(" GPU batches, ").append(gp).append(" points, ").append(fmt(gn / 1e6 / gb)).append(" ms/batch");
         } else {
@@ -230,7 +230,7 @@ public final class WorldgenTelemetry {
         if (com.github.xandergos.terraindiffusionmc.underlands.TurbineV3.enabled()) {
             long c = v2[0] - v2Start[0], fb = v2[1] - v2Start[1], g = v2[2] - v2Start[2];
             long un = v2[3] - v2Start[3], mx = v2[4] - v2Start[4], sk = v2[5] - v2Start[5];
-            sb.append(" | Turbine v3 ").append(com.github.xandergos.terraindiffusionmc.underlands.TurbineV3.status()).append(": ")
+            sb.append(" | Turbine v3 blocks ").append(com.github.xandergos.terraindiffusionmc.underlands.TurbineV3.status()).append(": ")
                     .append(c).append(" chunks written directly (").append(g).append(" via GPU, ")
                     .append(v3[0] - v3Start[0]).append(" with fused materials), ")
                     .append(fb).append(" used vanilla fill (structures/blending); sections: ")

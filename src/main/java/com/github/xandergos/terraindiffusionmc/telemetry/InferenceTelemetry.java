@@ -230,7 +230,13 @@ public final class InferenceTelemetry {
         }
         if (bw > 0) sb.append(" | background (LOD) wait avg ").append(ms(bwNanos / bw)).append(" ms over ").append(bw);
         if (com.github.xandergos.terraindiffusionmc.underlands.Turbine.seed() != null) {
-            sb.append(" | Turbine caves since start: ").append(com.github.xandergos.terraindiffusionmc.underlands.Turbine.stats());
+            sb.append(" | Turbine v3 cave field since start: ").append(com.github.xandergos.terraindiffusionmc.underlands.Turbine.stats());
+        }
+        if (com.github.xandergos.terraindiffusionmc.underlands.TurbineV3.enabled()) {
+            long[] v3 = com.github.xandergos.terraindiffusionmc.underlands.TurbineV3.counters();
+            long[] mat = com.github.xandergos.terraindiffusionmc.underlands.TurbineV3Materials.counters();
+            sb.append(" | Turbine v3 since start: ").append(v3[0]).append(" chunks written (").append(v3[2]).append(" via GPU, ")
+                    .append(mat[0]).append(" with fused materials), ").append(v3[1]).append(" vanilla fill");
         }
         String gpu = GpuMonitor.latestLine();
         if (gpu != null) sb.append(" | GPU ").append(gpu);

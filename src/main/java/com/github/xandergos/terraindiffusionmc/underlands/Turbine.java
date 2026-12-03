@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Turbine ({@code turbine_v1.onnx}): the TwinScroll channel that evaluates the underlands field
+ * The Turbine v3 cave field ({@code turbine_v3_field.onnx}, "Turbine v1" before 3.8.4): the TwinScroll channel that evaluates the underlands field
  * (3D cave density and ore motherlode noise) for batches of points, on the GPU when possible.
  * Formerly {@code UnderlandsBackend}; configured by the {@code twinscroll.turbine.*} keys, with the
  * old {@code underlands.*} keys still honoured.
@@ -47,10 +47,10 @@ public final class Turbine {
     private static final Logger LOG = LoggerFactory.getLogger(Turbine.class);
 
     /** Versioned model name. The graph is generated in memory; this is its name and export file name. */
-    public static final String MODEL_NAME = "turbine_v1";
+    public static final String MODEL_NAME = "turbine_v3_field";
     public static final String MODEL_FILE = MODEL_NAME + ".onnx";
     /** Graph name written into the ONNX model (metadata only, does not change any output). */
-    public static final String GRAPH_NAME = "ttd_turbine_v1";
+    public static final String GRAPH_NAME = "ttd_turbine_v3_field";
 
     public static final KernelProgram PROGRAM = UnderlandsProgram.build();
 
@@ -87,7 +87,7 @@ public final class Turbine {
         boolean cpuOnly = "cpu".equals(settings.inferenceDevice());
         if ("java".equals(mode) || (cpuOnly && !"onnx-cpu".equals(mode))) {
             status = "java";
-            LOG.info("Turbine: Java backend ({})", "java".equals(mode) ? "configured" : "inference.device=cpu");
+            LOG.info("Turbine v3 cave field: Java backend ({})", "java".equals(mode) ? "configured" : "inference.device=cpu");
             return;
         }
         boolean wantGpu = !"onnx-cpu".equals(mode);
@@ -96,26 +96,26 @@ public final class Turbine {
             if (wantGpu && !r.onGpu) {
                 r.close();
                 status = "java (no GPU provider)";
-                if ("gpu".equals(mode)) LOG.warn("Turbine: no CUDA/DirectML provider available, using the Java fallback");
-                else LOG.info("Turbine: no CUDA/DirectML provider available, using the Java fallback");
+                if ("gpu".equals(mode)) LOG.warn("Turbine v3 cave field: no CUDA/DirectML provider available, using the Java fallback");
+                else LOG.info("Turbine v3 cave field: no CUDA/DirectML provider available, using the Java fallback");
                 return;
             }
             String check = r.selfTest();
             if (check != null) {
                 r.close();
                 status = "java (GPU self-test failed: " + check + ")";
-                LOG.warn("Turbine: {} self-test did not match the Java fallback ({}); using Java so the world stays seamless",
+                LOG.warn("Turbine v3 cave field: {} self-test did not match the Java fallback ({}); using Java so the world stays seamless",
                         r.provider, check);
                 return;
             }
             r.start();
             runner = r;
             status = r.provider + " (batch " + settings.batch() + ", self-test exact)";
-            LOG.info("Turbine ({}): ONNX graph on {} with batch {} ({} nodes, self-test matched Java exactly)",
+            LOG.info("Turbine v3 cave field ({}): ONNX graph on {} with batch {} ({} nodes, self-test matched Java exactly)",
                     MODEL_FILE, r.provider, settings.batch(), PROGRAM.nodes().size());
         } catch (Throwable t) {
             status = "java (ONNX unavailable: " + t.getClass().getSimpleName() + ")";
-            LOG.warn("Turbine: ONNX session failed ({}), using the Java fallback", t.toString());
+            LOG.warn("Turbine v3 cave field: ONNX session failed ({}), using the Java fallback", t.toString());
         }
     }
 
@@ -245,16 +245,26 @@ public final class Turbine {
             tableTensors.put(UnderlandsProgram.T_PARAMS, OnnxTensor.createTensor(env, FloatBuffer.wrap(seed.params), new long[]{UnderlandsProgram.PARAM_COUNT}));
         }
 
-        /** Runs one full batch synchronously. Inputs must be exactly {@code batch} long. */
-        float[][] runBatch(float[] x, float[] y, float[] z, float[] s) throws OrtException {
+        /**
+         * The number of points a batch holding {@code used} points runs with: the next power of two
+         * (at least 1024, at most {@code batch}), so the GPU only computes what was asked for while
+         * the session sees a handful of shapes. Before 3.8.4 every batch ran all {@code batch} points.
+         */
+        int runSize(int used) {
+            int n = Integer.highestOneBit(Math.max(1024, used) - 1) << 1;
+            return Math.min(batch, Math.max(n, 1024));
+        }
+
+        /** Runs one batch of {@code len} points synchronously; inputs must be at least {@code len} long. */
+        float[][] runBatch(float[] x, float[] y, float[] z, float[] s, int len) throws OrtException {
             Map<String, OnnxTensor> feed = new HashMap<>(tableTensors);
             List<OnnxTensor> owned = new ArrayList<>(4);
             try {
-                long[] shape = {batch};
-                owned.add(put(feed, UnderlandsProgram.IN_X, x, shape));
-                owned.add(put(feed, UnderlandsProgram.IN_Y, y, shape));
-                owned.add(put(feed, UnderlandsProgram.IN_Z, z, shape));
-                owned.add(put(feed, UnderlandsProgram.IN_SURFACE, s, shape));
+                long[] shape = {len};
+                owned.add(put(feed, UnderlandsProgram.IN_X, x, shape, len));
+                owned.add(put(feed, UnderlandsProgram.IN_Y, y, shape, len));
+                owned.add(put(feed, UnderlandsProgram.IN_Z, z, shape, len));
+                owned.add(put(feed, UnderlandsProgram.IN_SURFACE, s, shape, len));
                 try (VramBudgetManager.Permit gate = VramBudgetManager.acquire(onGpu);
                      OrtSession.Result result = session.run(feed)) {
                     float[][] out = new float[UnderlandsProgram.OUTPUTS.length][];
@@ -271,29 +281,35 @@ public final class Turbine {
             }
         }
 
-        private OnnxTensor put(Map<String, OnnxTensor> feed, String name, float[] data, long[] shape) throws OrtException {
-            OnnxTensor t = OnnxTensor.createTensor(env, FloatBuffer.wrap(data, 0, batch), shape);
+        private OnnxTensor put(Map<String, OnnxTensor> feed, String name, float[] data, long[] shape, int len) throws OrtException {
+            OnnxTensor t = OnnxTensor.createTensor(env, FloatBuffer.wrap(data, 0, len), shape);
             feed.put(name, t);
             return t;
         }
 
         /** Returns null when a probe batch matches the Java fallback exactly, else a description. */
         String selfTest() throws OrtException {
-            float[][] p = probe(seed.layout, batch, seed.seed ^ 0x5E1F7E57L);
-            float[][] gpu = runBatch(p[0], p[1], p[2], p[3]);
-            float[][] cpu = new float[UnderlandsProgram.OUTPUTS.length][batch];
-            evaluateJava(seed, batch, p[0], p[1], p[2], p[3], cpu);
+            String full = selfTest(batch);
+            if (full != null) return full;
+            return selfTest(runSize(1));
+        }
+
+        private String selfTest(int len) throws OrtException {
+            float[][] p = probe(seed.layout, len, seed.seed ^ 0x5E1F7E57L ^ len);
+            float[][] gpu = runBatch(p[0], p[1], p[2], p[3], len);
+            float[][] cpu = new float[UnderlandsProgram.OUTPUTS.length][len];
+            evaluateJava(seed, len, p[0], p[1], p[2], p[3], cpu);
             int mismatches = 0;
             float maxDiff = 0;
             for (int o = 0; o < cpu.length; o++) {
-                for (int i = 0; i < batch; i++) {
+                for (int i = 0; i < len; i++) {
                     if (cpu[o][i] != gpu[o][i]) {
                         mismatches++;
                         maxDiff = Math.max(maxDiff, Math.abs(cpu[o][i] - gpu[o][i]));
                     }
                 }
             }
-            return mismatches == 0 ? null : mismatches + " of " + (cpu.length * batch) + " values differ, max " + maxDiff;
+            return mismatches == 0 ? null : mismatches + " of " + (cpu.length * len) + " values differ at " + len + " points, max " + maxDiff;
         }
 
         void start() {
@@ -358,11 +374,12 @@ public final class Turbine {
                         System.arraycopy(p.s, p.start, bs, at, p.count);
                         at += p.count;
                     }
-                    java.util.Arrays.fill(bx, at, batch, 0f);
-                    java.util.Arrays.fill(by, at, batch, 0f);
-                    java.util.Arrays.fill(bz, at, batch, 0f);
-                    java.util.Arrays.fill(bs, at, batch, 0f);
-                    float[][] res = runBatch(bx, by, bz, bs);
+                    int len = runSize(used);
+                    java.util.Arrays.fill(bx, at, len, 0f);
+                    java.util.Arrays.fill(by, at, len, 0f);
+                    java.util.Arrays.fill(bz, at, len, 0f);
+                    java.util.Arrays.fill(bs, at, len, 0f);
+                    float[][] res = runBatch(bx, by, bz, bs, len);
                     at = 0;
                     for (Piece p : taken) {
                         for (int o = 0; o < res.length; o++) System.arraycopy(res[o], at, p.out[o], p.start, p.count);

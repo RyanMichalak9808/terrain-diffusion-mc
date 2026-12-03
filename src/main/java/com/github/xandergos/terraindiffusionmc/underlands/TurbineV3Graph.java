@@ -12,7 +12,7 @@ import static com.github.xandergos.terraindiffusionmc.twinscroll.OnnxBuilder.att
  * <p>Inputs (B fixed per session, C = 2S+1 cell corners and H = 16S block rows dynamic):</p>
  * <ul>
  *   <li>{@code corners} float (B, C, 5, 5): the cave channel at the 4x8x4 cell corners [y][z][x],
- *   from Turbine v1 plus the surface entrances;</li>
+ *   from the Turbine v3 cave field plus the surface entrances;</li>
  *   <li>{@code surface} float (B, 16, 16): terrain surface Y per column [z][x];</li>
  *   <li>{@code block_y} float (1, H, 1, 1): the absolute Y of each block row;</li>
  *   <li>{@code sea}, {@code lava} float (1): sea level and lava level.</li>
