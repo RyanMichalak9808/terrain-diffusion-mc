@@ -117,6 +117,18 @@ public final class RegionDebugCommands {
         }
         boolean legacy = "legacy".equals(mode) || "legacyfull".equals(mode);
         String prevScale = null, prevProv = null;
+        // "x3" / "x2.5" / "x1": preview biome compression at that factor (x1 = off) for this run only.
+        Object[] prevCompression = null;
+        if (mode.startsWith("x")) {
+            float factor;
+            try {
+                factor = Float.parseFloat(mode.substring(1));
+            } catch (NumberFormatException e) {
+                ctx.getSource().sendFailure(Component.literal("mode must be current, legacy, currentfull, legacyfull or x<factor>"));
+                return 0;
+            }
+            prevCompression = com.github.xandergos.terraindiffusionmc.world.BiomeCompression.override(factor > 1f, factor);
+        }
         if (legacy) {
             prevScale = TerrainDiffusionConfig.setRuntimeOverride("worldgen.scale_aware_biomes", "false");
             prevProv = TerrainDiffusionConfig.setRuntimeOverride("worldgen.provinces", "false");
@@ -129,6 +141,7 @@ public final class RegionDebugCommands {
             ctx.getSource().sendFailure(Component.literal("td-regions failed: " + e));
             return 0;
         } finally {
+            if (prevCompression != null) com.github.xandergos.terraindiffusionmc.world.BiomeCompression.restore(prevCompression);
             if (legacy) {
                 TerrainDiffusionConfig.setRuntimeOverride("worldgen.scale_aware_biomes", prevScale);
                 TerrainDiffusionConfig.setRuntimeOverride("worldgen.provinces", prevProv);
@@ -196,6 +209,14 @@ public final class RegionDebugCommands {
                     climateFull[k * gridN * gridN + idx] = bilerp(ch[k + 1], cW, rz, rx, tz, tx);
                 }
             }
+        }
+        if (com.github.xandergos.terraindiffusionmc.world.BiomeCompression.effectiveFactor() != 1f) {
+            // Compressed climate varies faster than one coarse cell: sample it at every pixel.
+            float nativePerBlock = 1f / scale;
+            float[][] cc = LocalTerrainProvider.getCompressedCoarseClimate(
+                    (pz0 + 0.5) * nativePerBlock, (px0 + 0.5) * nativePerBlock, (double) stride * nativePerBlock,
+                    gridN, gridN, elevPadded);
+            for (int q = 0; q < 4; q++) System.arraycopy(cc[q], 0, climateFull, q * gridN * gridN, gridN * gridN);
         }
         float[] elev = new float[n * n];
         float[] climate = new float[4 * n * n];

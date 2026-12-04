@@ -25,13 +25,35 @@ public final class WorldScaleManager {
         WorldScaleSettingsState worldScaleSettingsState = serverWorld.getDataStorage()
                 .computeIfAbsent(WorldScaleSettingsState.TYPE);
 
-        if (!worldScaleSettingsState.hasExplicitScale()) {
+        // A world without a stored scale is being created right now (worlds made by any TTD
+        // version since per-world scale store one on their first load).
+        boolean newWorld = !worldScaleSettingsState.hasExplicitScale();
+        if (newWorld) {
             Integer pendingScale = WorldScaleSelectionState.consumePendingScale();
             int resolvedScale = pendingScale != null ? pendingScale : scaleFromDimensionType(serverWorld);
             worldScaleSettingsState.setScale(resolvedScale);
         }
 
         currentScale = clampScale(worldScaleSettingsState.getScale());
+
+        if (!worldScaleSettingsState.hasExplicitBiomes()) {
+            WorldScaleSelectionState.BiomeChoice pending = WorldScaleSelectionState.consumePendingBiomes();
+            if (newWorld) {
+                // Create World screen choice first, then the config defaults (dedicated servers).
+                boolean compress = pending != null ? pending.compress()
+                        : com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.newWorldCompressBiomes();
+                double scrunch = pending != null ? pending.scrunch()
+                        : com.github.xandergos.terraindiffusionmc.config.TerrainDiffusionConfig.newWorldBiomeScrunch();
+                if (scrunch < BiomeCompression.MIN_FACTOR) scrunch = BiomeCompression.recommendedFactor(currentScale);
+                worldScaleSettingsState.setBiomeCompression(compress, (float) scrunch);
+            } else {
+                // Made before biome compression existed: keep its biomes exactly as they were.
+                worldScaleSettingsState.setBiomeCompression(false, BiomeCompression.recommendedFactor(currentScale));
+            }
+        } else {
+            WorldScaleSelectionState.consumePendingBiomes();
+        }
+        BiomeCompression.set(worldScaleSettingsState.compressBiomes(), worldScaleSettingsState.biomeScrunch());
     }
 
     /**

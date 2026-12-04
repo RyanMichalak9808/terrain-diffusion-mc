@@ -76,6 +76,8 @@ public class TerrainDiffusionMc implements ModInitializer {
             // Level.OVERWORLD, so a reference check never matched and every world kept seed 0.
             if (world.dimension().equals(Level.OVERWORLD)) {
                 WorldScaleManager.initializeForWorld(world);
+                LOG.info("World scale {}, {}", WorldScaleManager.getCurrentScale(),
+                        com.github.xandergos.terraindiffusionmc.world.BiomeCompression.describe());
                 LocalTerrainProvider.init(world.getSeed());
                 ScaledCarvers.bindWorld(world);
                 configureUnderlands(world);
@@ -163,6 +165,7 @@ public class TerrainDiffusionMc implements ModInitializer {
                 + ", java=" + System.getProperty("java.version")
                 + ", surface cap Y=" + com.github.xandergos.terraindiffusionmc.world.TerrainColumns.MAX_SURFACE_Y
                 + ", scale=" + WorldScaleManager.getCurrentScale()
+                + ", " + com.github.xandergos.terraindiffusionmc.world.BiomeCompression.describe()
                 + ", spawn=" + ctx.getSource().getServer().overworld().getLevelData().getRespawnData().pos().toShortString()
                 + ", " + com.github.xandergos.terraindiffusionmc.twinscroll.TwinScroll.status()
                 + ", " + com.github.xandergos.terraindiffusionmc.compat.dh.DistantHorizonsBridge.status()

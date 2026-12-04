@@ -592,9 +592,11 @@ public final class BiomeClassifier {
 
     /** Factor from block coordinates to biome-noise coordinates for the active world scale. */
     public static float noiseCoordinateScale() {
-        if (!TerrainDiffusionConfig.scaleAwareBiomes()) return 1f;
+        // Biome compression scrunches the noise by the same factor as the climate it sits on.
+        float compression = com.github.xandergos.terraindiffusionmc.world.BiomeCompression.effectiveFactor();
+        if (!TerrainDiffusionConfig.scaleAwareBiomes()) return compression;
         int scale = Math.max(1, com.github.xandergos.terraindiffusionmc.world.WorldScaleManager.getCurrentScale());
-        return (float) REFERENCE_SCALE / scale;
+        return (float) REFERENCE_SCALE / scale * compression;
     }
 
     /** Province names, in the order of {@code provinceWeights} in the biome catalog. */

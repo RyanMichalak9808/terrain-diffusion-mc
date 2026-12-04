@@ -254,7 +254,7 @@ public final class LocalTerrainProvider {
     private static final int COARSE_CELL_NATIVE_PX = 32 * WorldPipelineModelConfig.latentCompression();
     /** Approximate regions kept for the duration of a search; ~260 KB each at the default 256 tile. */
     private static final int APPROXIMATE_CACHE_ENTRIES = 96;
-    private record ApproximateKey(int i1, int j1, int i2, int j2, int scale, long seed) {}
+    private record ApproximateKey(int i1, int j1, int i2, int j2, int scale, long seed, float biomeFactor) {}
     private static final Map<ApproximateKey, HeightmapData> APPROXIMATE_CACHE = new LinkedHashMap<>(64, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<ApproximateKey, HeightmapData> eldest) {
@@ -270,7 +270,8 @@ public final class LocalTerrainProvider {
      */
     private HeightmapData approximateHeightmap(int i1, int j1, int i2, int j2) {
         int scale = Math.max(1, WorldScaleManager.getCurrentScale());
-        ApproximateKey key = new ApproximateKey(i1, j1, i2, j2, scale, instanceSeed);
+        ApproximateKey key = new ApproximateKey(i1, j1, i2, j2, scale, instanceSeed,
+                com.github.xandergos.terraindiffusionmc.world.BiomeCompression.effectiveFactor());
         synchronized (APPROXIMATE_CACHE) {
             HeightmapData cached = APPROXIMATE_CACHE.get(key);
             if (cached != null) return cached;
@@ -364,6 +365,15 @@ public final class LocalTerrainProvider {
      */
     public static FloatTensor getPipelineCoarse(int ci0, int cj0, int ci1, int cj1) throws Exception {
         return submitToInferenceThread(() -> getInstance().pipeline.getCoarseSlice(ci0, cj0, ci1, cj1));
+    }
+
+    /**
+     * Coarse climate on a grid of native-pixel positions, with the active biome compression applied
+     * (see {@link WorldPipeline#compressedCoarseClimate}). Runs on the inference thread.
+     */
+    public static float[][] getCompressedCoarseClimate(double i0, double j0, double step, int H, int W,
+                                                       float[] localElevM) throws Exception {
+        return submitToInferenceThread(() -> getInstance().pipeline.compressedCoarseClimate(i0, j0, step, H, W, localElevM));
     }
 
     /**

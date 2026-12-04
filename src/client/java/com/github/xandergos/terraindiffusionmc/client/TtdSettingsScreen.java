@@ -160,6 +160,8 @@ public final class TtdSettingsScreen extends Screen {
             label.append(Component.literal(" (restart)").withStyle(pendingRestart ? ChatFormatting.GOLD : ChatFormatting.DARK_GRAY));
         } else if (s.applies() == SettingsCatalog.Applies.NEW_CHUNKS) {
             label.append(Component.literal(" (new chunks)").withStyle(ChatFormatting.DARK_GRAY));
+        } else if (s.applies() == SettingsCatalog.Applies.NEW_WORLDS) {
+            label.append(Component.literal(" (new worlds)").withStyle(ChatFormatting.DARK_GRAY));
         }
         return label;
     }

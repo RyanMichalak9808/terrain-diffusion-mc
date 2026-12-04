@@ -651,6 +651,19 @@ public final class TerrainDiffusionConfig {
         return readBoolean("worldgen.scale_aware_biomes", true);
     }
 
+    /** Default "compress biomes" for a world created without the Create World screen (dedicated servers). */
+    public static boolean newWorldCompressBiomes() {
+        return readBoolean("worldgen.compress_biomes", false);
+    }
+
+    /**
+     * Default scrunch factor for a newly created world: 0 (or anything below 1) means the
+     * recommended factor for its scale, see {@link com.github.xandergos.terraindiffusionmc.world.BiomeCompression#recommendedFactor}.
+     */
+    public static double newWorldBiomeScrunch() {
+        return readDouble("worldgen.biome_scrunch", 0.0);
+    }
+
     /** Macro-regional provinces (Wildwood, Heartland, Highlands) that tilt which biomes a region favours. */
     public static boolean provincesEnabled() {
         return readBoolean("worldgen.provinces", true);

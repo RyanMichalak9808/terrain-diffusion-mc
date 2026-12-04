@@ -1,5 +1,7 @@
 package com.github.xandergos.terraindiffusionmc.pipeline;
 
+import com.github.xandergos.terraindiffusionmc.world.BiomeCompression;
+
 import com.github.xandergos.terraindiffusionmc.telemetry.InferenceTelemetry;
 import com.github.xandergos.terraindiffusionmc.twinscroll.VramBudgetManager;
 import com.github.xandergos.terraindiffusionmc.infinitetensor.*;
@@ -464,7 +466,79 @@ public final class WorldPipeline implements AutoCloseable {
      * Channel 6 is the blend weight; channels 0–5 are weighted sums.
      */
     public FloatTensor getCoarseSlice(int ci0, int cj0, int ci1, int cj1) {
-        return coarse.getSlice(new int[]{0, ci0, cj0}, new int[]{7, ci1, cj1});
+        FloatTensor slice = coarse.getSlice(new int[]{0, ci0, cj0}, new int[]{7, ci1, cj1});
+        float k = BiomeCompression.effectiveFactor();
+        if (k == 1f) return slice;
+        // Biome compression: elevation (channels 0, 1) and weights stay local; the climate
+        // channels (2-5) are replaced by the scrunched climate at each cell's centre, stored
+        // pre-multiplied by the local weight so every caller's "divide by channel 6" still works.
+        int H = ci1 - ci0, W = cj1 - cj0, plane = H * W;
+        int S = 32 * LATENT_COMPRESSION;
+        float[] localElev = new float[plane];
+        for (int idx = 0; idx < plane; idx++) {
+            float w = slice.data[6 * plane + idx];
+            float e = w > 1e-6f ? slice.data[idx] / w : 0f;
+            localElev[idx] = Math.signum(e) * e * e;
+        }
+        float[][] climate = compressedCoarseClimate((ci0 + 0.5) * S, (cj0 + 0.5) * S, S, H, W, localElev);
+        for (int idx = 0; idx < plane; idx++) {
+            float w = slice.data[6 * plane + idx];
+            for (int ch = 0; ch < 4; ch++) slice.data[(2 + ch) * plane + idx] = climate[ch][idx] * w;
+        }
+        return slice;
+    }
+
+    /** Standard lapse rate used to move a borrowed coarse temperature to the local elevation, in C per metre. */
+    private static final float COMPRESSION_LAPSE = -0.0065f;
+    /** Rows handled per coarse fetch, so a large window never holds factor^2 times its area at once. */
+    private static final int COMPRESSED_BAND_ROWS = 32;
+
+    /**
+     * The four coarse climate channels (mean temperature, temperature seasonality, precipitation,
+     * precipitation CV, in real units) on an H x W grid of native-pixel positions
+     * {@code (i0 + r * step, j0 + c * step)}, sampled at those positions times the active biome
+     * compression factor. Temperature is moved from the borrowed cell's elevation to
+     * {@code localElevM} (metres, may be null) with the standard lapse rate.
+     *
+     * @return float[4][H * W]
+     */
+    public float[][] compressedCoarseClimate(double i0, double j0, double step, int H, int W, float[] localElevM) {
+        double k = BiomeCompression.effectiveFactor();
+        int S = 32 * LATENT_COMPRESSION;
+        float[][] out = new float[4][H * W];
+        // Coarse cell c has its centre at native (c + 0.5) * S.
+        double uj0 = j0 * k / S - 0.5, uj1 = (j0 + (W - 1) * step) * k / S - 0.5;
+        int cj0 = (int) Math.floor(Math.min(uj0, uj1)) - 1;
+        int cj1 = (int) Math.floor(Math.max(uj0, uj1)) + 3;
+        for (int r0 = 0; r0 < H; r0 += COMPRESSED_BAND_ROWS) {
+            int r1 = Math.min(H, r0 + COMPRESSED_BAND_ROWS);
+            double ui0 = (i0 + r0 * step) * k / S - 0.5, ui1 = (i0 + (r1 - 1) * step) * k / S - 0.5;
+            int ci0 = (int) Math.floor(Math.min(ui0, ui1)) - 1;
+            int ci1 = (int) Math.floor(Math.max(ui0, ui1)) + 3;
+            FloatTensor far = coarse.getSlice(new int[]{0, ci0, cj0}, new int[]{7, ci1, cj1});
+            int cH = ci1 - ci0, cW = cj1 - cj0, plane = cH * cW;
+            float[][][] ch = new float[5][cH][cW];
+            for (int idx = 0; idx < plane; idx++) {
+                float w = far.data[6 * plane + idx];
+                float inv = w > 1e-6f ? 1f / w : 0f;
+                float e = far.data[idx] * inv;
+                ch[0][idx / cW][idx % cW] = Math.max(0f, Math.signum(e) * e * e);
+                for (int c = 0; c < 4; c++) ch[c + 1][idx / cW][idx % cW] = far.data[(2 + c) * plane + idx] * inv;
+            }
+            for (int r = r0; r < r1; r++) {
+                float gy = (float) ((i0 + r * step) * k / S - 0.5 - ci0);
+                for (int c = 0; c < W; c++) {
+                    float gx = (float) ((j0 + c * step) * k / S - 0.5 - cj0);
+                    int idx = r * W + c;
+                    for (int q = 0; q < 4; q++) out[q][idx] = bilinearSample2D(ch[q + 1], cH, cW, gy, gx);
+                    if (localElevM != null) {
+                        float farElev = bilinearSample2D(ch[0], cH, cW, gy, gx);
+                        out[0][idx] += COMPRESSION_LAPSE * (Math.max(0f, localElevM[idx]) - farElev);
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     /**
@@ -541,10 +615,18 @@ public final class WorldPipeline implements AutoCloseable {
         int lc = LATENT_COMPRESSION;
         int S = 32 * lc;  // native pixels per coarse pixel in stride sense
 
-        int ci1 = Math.floorDiv(i1, S);
-        int cj1 = Math.floorDiv(j1, S);
-        int ci2 = -Math.floorDiv(-i2, S);
-        int cj2 = -Math.floorDiv(-j2, S);
+        // Biome compression: read the climate at position * k (see BiomeCompression). The local
+        // elevation below still sets the lapse-rate temperature, so peaks stay cold.
+        final double k = BiomeCompression.effectiveFactor();
+        final boolean compressed = k != 1.0;
+        long ki1 = compressed ? (long) Math.floor(i1 * k) : i1;
+        long kj1 = compressed ? (long) Math.floor(j1 * k) : j1;
+        long ki2 = compressed ? (long) Math.ceil(i2 * k) : i2;
+        long kj2 = compressed ? (long) Math.ceil(j2 * k) : j2;
+        int ci1 = (int) Math.floorDiv(ki1, S);
+        int cj1 = (int) Math.floorDiv(kj1, S);
+        int ci2 = (int) -Math.floorDiv(-ki2, S);
+        int cj2 = (int) -Math.floorDiv(-kj2, S);
 
         int win = 15, pad = (win - 1) / 2 + 1;
 
@@ -586,10 +668,12 @@ public final class WorldPipeline implements AutoCloseable {
         float[] climate = new float[5 * H * W];
         for (int r = 0; r < H; r++) {
             // fractional index into lbt/centralCoarse arrays (matches Python's u = (ii+0.5)/S - ci1 + 0.5)
-            float gridY    = (i1 + r + 0.5f) / S - ci1 + 0.5f;
+            float gridY    = compressed ? (float) ((i1 + r + 0.5) * k / S - ci1 + 0.5)
+                                        : (i1 + r + 0.5f) / S - ci1 + 0.5f;
             float cenGridY = gridY;
             for (int c = 0; c < W; c++) {
-                float gridX    = (j1 + c + 0.5f) / S - cj1 + 0.5f;
+                float gridX    = compressed ? (float) ((j1 + c + 0.5) * k / S - cj1 + 0.5)
+                                            : (j1 + c + 0.5f) / S - cj1 + 0.5f;
                 float cenGridX = gridX;
 
                 float tBase = bilinearSample2D(lbt[0], lH, lW, gridY, gridX);

@@ -25,7 +25,9 @@ public final class SettingsCatalog {
         /** Applied at once, but only chunks generated from now on look different. */
         NEW_CHUNKS("new chunks only"),
         /** Saved to the file; the running game keeps the old value until it restarts. */
-        RESTART("needs restart");
+        RESTART("needs restart"),
+        /** Only read when a world is created; existing worlds keep the value they were made with. */
+        NEW_WORLDS("new worlds only");
 
         public final String label;
 
@@ -179,6 +181,12 @@ public final class SettingsCatalog {
                 "Three large regions (Wildwood, Heartland, Highlands) with their own climate and favourite biomes.");
         bool("worldgen.scale_aware_biomes", WORLD, "Scale-aware biomes", Applies.NEW_CHUNKS,
                 "Biome patterns grow with the world scale.");
+        bool("worldgen.compress_biomes", WORLD, "Compress biomes", Applies.NEW_WORLDS,
+                "Shrinks biome patches so more biomes fit in a small area. Mountains and slopes are unchanged. "
+                        + "Singleplayer worlds set this on the Create World > Customize screen; this is the default "
+                        + "for worlds a server creates. Existing worlds keep their own setting.");
+        doubleSetting("worldgen.biome_scrunch", WORLD, "Biome scrunch factor", Applies.NEW_WORLDS, 0, 6,
+                "How much smaller biomes get (1-6). 0 = recommended for the scale: 1->1.5, 2->3, 3->3.5, 4->4, 5->4.5, 6->5.");
         intSetting("spawn_search.initial_size", WORLD, "Spawn search start size", Applies.NOW, 4, 512,
                 "Coarse pixels searched for land around (0,0) for a new world's spawn.");
         intSetting("spawn_search.max_size", WORLD, "Spawn search max size", Applies.NOW, 8, 2048,

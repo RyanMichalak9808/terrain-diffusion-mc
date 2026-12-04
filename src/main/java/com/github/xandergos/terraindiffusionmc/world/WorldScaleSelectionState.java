@@ -35,4 +35,29 @@ public final class WorldScaleSelectionState {
         Integer pendingScale = PENDING_SCALE.get();
         return pendingScale != null ? pendingScale : WorldScaleManager.DEFAULT_SCALE;
     }
+
+    /** Biome compression picked on the Create World screen. */
+    public record BiomeChoice(boolean compress, float scrunch) {
+    }
+
+    private static final AtomicReference<BiomeChoice> PENDING_BIOMES = new AtomicReference<>();
+
+    public static void setPendingBiomes(boolean compress, float scrunch) {
+        PENDING_BIOMES.set(new BiomeChoice(compress, BiomeCompression.clampFactor(scrunch)));
+    }
+
+    /** Returns and clears the pending biome choice, if any. */
+    public static BiomeChoice consumePendingBiomes() {
+        return PENDING_BIOMES.getAndSet(null);
+    }
+
+    /** The pending choice without clearing it, or null. */
+    public static BiomeChoice peekPendingBiomes() {
+        return PENDING_BIOMES.get();
+    }
+
+    /** Whether the screen already stored a scale (so it can be shown again). */
+    public static boolean hasPendingScale() {
+        return PENDING_SCALE.get() != null;
+    }
 }

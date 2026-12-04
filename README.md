@@ -249,9 +249,19 @@ twinscroll.turbine.backend=auto
 
 For Terrain Diffusion worlds, click **Customize** in world creation and set:
 
-- `World Scale` (integer `1..6`)
+- `World Scale` (`1..6`)
+- `Compress Biomes` (on/off, off by default)
+- `Scrunch Factor` (`1..6` in steps of 0.5; follows the recommendation for the scale until you move it, the `R` button puts it back)
 
-This value is saved with the world save and affects:
+All three are saved with the world when it is created and never change afterwards. Worlds made before 3.9.0 load with biome compression off, so they look exactly as before.
+
+**Biome compression** shrinks biome patches so a small area holds more biomes: the climate (temperature, rainfall, seasons) and the biome noise are read at `position x factor`, so every biome is `factor` times narrower and about `factor²` times as many fit in the same area. Elevation, rivers, coasts and mountains still come from the real position, so heights and slopes are exactly what the world scale gives (it does **not** make mountains steeper). Temperature is corrected from the borrowed climate's elevation to the local one, so peaks stay snowy and valleys stay warm. The cost: past the recommendation biomes turn patchy and stop following the land (a desert patch next to a jungle on the same hillside).
+
+Recommended scrunch factor per scale: 1 -> 1.5, 2 -> 3, 3 -> 3.5, 4 -> 4, 5 -> 4.5, 6 -> 5.
+
+Dedicated servers: the scale comes from `level-type=terrain-diffusion-mc:terrain_diffusion_scale_N`, and biome compression from `worldgen.compress_biomes` and `worldgen.biome_scrunch` (`0` = recommended for the scale) in `config/terrain-diffusion-mc.properties`. Both are read only when the world is first created. `/td-status` shows what the loaded world uses.
+
+The world scale also affects:
 
 - how many real-world meters each block represents (`scale=1` => `30m/block`, `scale=2` => `15m/block`, etc.)
 - world max height for newly created worlds (assumes tallest point is 10000 real-world meters)

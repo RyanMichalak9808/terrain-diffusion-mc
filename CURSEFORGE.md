@@ -22,6 +22,7 @@ Turbocharged Terrain Diffusion (TTD) is a Fabric mod built on [Terrain Diffusion
   - **Heartland**: warmer and drier open country with plains, meadows, savanna and flower forests.
   - **Highlands**: cooler, with windswept hills, groves, taiga, cherry groves and badlands.
 - Biome patterns grow with the world scale, so rare biomes come in fewer, bigger patches and borders blend naturally.
+- **Compress Biomes** (new in 3.9.0): on the Customize screen, shrink biomes by a scrunch factor (recommended: 3 at scale 2) so you meet several biomes without exploring thousands of blocks. Mountains and slopes stay exactly the same.
 
 ### The Underlands and caves
 - **Deeper worlds:** the bottom of the world is Y -64 at scale 1, -144 at scale 2, -304 at scale 4 and -464 at scale 6.
@@ -100,7 +101,7 @@ There are three builds. Install **only one** of them.
 3. Put **Fabric API** and the **Turbocharged Terrain Diffusion** jar you picked above into your `mods` folder.
 4. Give Minecraft more memory: in your launcher's profile settings, set the Java arguments to at least `-Xmx6G`.
 5. **Launch the game once while online.** TTD downloads its terrain models (about 2.5 GB) on the first start. This only happens once.
-6. Click **Create New World**, go to the **World** tab, and set **World Type** to **Terrain Diffusion**. Click **Customize** to choose the **World Scale** (2 is recommended).
+6. Click **Create New World**, go to the **World** tab, and set **World Type** to **Terrain Diffusion**. Click **Customize** to choose the **World Scale** (2 is recommended) and, if you want more biomes close together, turn on **Compress Biomes**.
 7. Create the world. The first chunks can take a little while as the models warm up.
 
 ### Dedicated server
@@ -180,6 +181,8 @@ Settings are in `config/terrain-diffusion-mc.properties`, created on the first l
 | `ores.vanilla_blobs` | `reduced` | Vanilla's small ore blobs: `keep`, `reduced` (one in four kept) or `off`. |
 | `worldgen.provinces` | `true` | Wildwood, Heartland and Highlands provinces. |
 | `worldgen.scale_aware_biomes` | `true` | Biome patterns that grow with the world scale. |
+| `worldgen.compress_biomes` | `false` | Compress biomes in worlds the server creates (singleplayer sets it on the Customize screen). Existing worlds keep their own setting. |
+| `worldgen.biome_scrunch` | `0` | How much smaller biomes get, 1-6. `0` = recommended for the scale (1.5, 3, 3.5, 4, 4.5, 5 for scales 1-6). |
 | `travel.dirt_path_speed_boost` | `0.30` | Dirt path speed boost (0.30 = 30% faster, 0 turns it off). |
 | `travel.minecart_max_speed` | `24` | Top minecart speed in blocks per second (8 is vanilla). |
 | `twinscroll.overboost.enabled` | `true` | Overboost mega-structures. |

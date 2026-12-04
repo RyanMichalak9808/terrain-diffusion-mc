@@ -1,4 +1,4 @@
-# Changelog: Turbocharged Terrain Diffusion 3.8.7 (beta)
+# Changelog: Turbocharged Terrain Diffusion 3.9.0 (beta)
 
 Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 
@@ -11,9 +11,27 @@ Everything that changed since the 2.2.0 fork for Minecraft 1.21.11.
 - Optional: Distant Horizons 3.3+; Voxy 0.2.20+ (single player / LAN host); td-vanilla-structures (Vast Structures 1.0.6) for extra structures
 
 ## Downloads
-In `releases/3.8.7/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
-- Windows: run `get-3.8.7-cuda-jar.bat` (NVIDIA) or `get-3.8.7-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
-- Linux/macOS: `join-3.8.7-jars.sh`, then check the jar against `SHA256SUMS-3.8.7.txt`.
+In `releases/3.9.0/` on master. Each jar is split into parts because of GitHub's 100 MB limit.
+- Windows: run `get-3.9.0-cuda-jar.bat` (NVIDIA) or `get-3.9.0-cpu-jar.bat`, or download the single DirectML `-windows` jar (any modern GPU). It downloads the parts, joins them and checks them.
+- Linux/macOS: `join-3.9.0-jars.sh`, then check the jar against `SHA256SUMS-3.9.0.txt`.
+
+## 3.9.0: Compress biomes when you create a world
+- **New options on Create World > World > Customize** (Terrain Diffusion world type): **World Scale** (1-6, now a button instead of a text box), **Compress Biomes** (on/off) and **Scrunch Factor** (1-6 in steps of 0.5). The slider follows the recommendation for the chosen scale until you move it; the `R` button puts it back. The screen tells you how much smaller biomes get and warns when you go well past the recommendation.
+- **What compression does.** The climate the biome rules read (temperature, seasons, rainfall) and every biome noise field (variants, cherry groves, flower patches, provinces) are read at `position x factor`, so each biome is `factor` times narrower and about `factor²` times as many fit in the same area. **Mountains are not steepened:** elevation, rivers, coasts and slopes still come from the real position, exactly as the world scale makes them. Temperature is moved from the borrowed climate's elevation to the local one (6.5 C per km), so peaks stay snowy and valleys stay warm. The trade-off at high factors is patchiness: biomes stop following the land (a desert patch beside a jungle on the same hillside) and small variant patches turn into specks.
+- **Recommended factor per scale:** 1 -> 1.5, 2 -> 3, 3 -> 3.5, 4 -> 4, 5 -> 4.5, 6 -> 5. Measured offline from the coarse map (seed 12345, 8192 x 8192 blocks per run, small variant patches counted as biomes):
+
+  | Scale | Off: blocks between biome changes / biomes per 1024-block square | Recommended: blocks / biomes |
+  |---|---|---|
+  | 1 | 212 / 8.5 | x1.5 (x2: 157 / 11.5) |
+  | 2 | 368 / 5.5 | x3: 202 / 9.1 |
+  | 4 | 696 / 3.5 (some squares hold 1 biome) | x4: 292 / 6.2 |
+  | 6 | 1005 / 2.8 (some squares hold 1 biome) | x5: 323 / 6.2 |
+
+  Preview maps: `ttd/biome-compression/compression-sheet.png` in the project files.
+- **Per world, set once.** The choice is stored in the world save when it is created. Worlds made before 3.9.0 load with compression off and generate exactly as before.
+- **Dedicated servers** (vanilla clients welcome): new config keys `worldgen.compress_biomes` (default `false`) and `worldgen.biome_scrunch` (`0` = recommended for the scale) are read only when the server creates a new world; the scale still comes from `level-type`. Both are in the TTD settings menu (World category, marked "new worlds") and `/td-config`. `/td-status` and the log show what the loaded world uses.
+- `/td-regions <x> <z> <radius> <stride> x<factor>` previews a factor on the loaded world's coarse map without changing it.
+- Spawn search, far `/locate` lookups and the `/td-explore` map all use the compressed biomes.
 
 ## 3.8.7: Turbine v3 is the only engine, and the GPU is no longer clogged by cave batches
 - **The cave stage no longer computes 65,536 points every time.** Ryan's 3.8.2 Chunky log showed the GPU gate busy 26 of every 30 seconds, and almost all of it was the cave field ("Turbine v1"): every batch ran its full configured size (65,536 points with the Pre-generate preset) even when it held about 2,000 real points, at 37 ms a batch. Chunk threads spent most of their time waiting for it (noise fill 72 ms wall but 16 ms CPU). The graph now takes any point count, and each batch runs only what it holds, rounded up to a power of two. Measured with the same graph on ONNX Runtime CPU and the same 256 chunks: **170 ms per batch before, 10 to 11 ms after**, and the chunks loaded in 81 to 85 s instead of 126 s. On the GPU it should free most of the gate for the terrain model and the block step. Worlds are unchanged (self-test checks the graph against Java at both the largest and the smallest batch size; the same chunks give the same sections).
